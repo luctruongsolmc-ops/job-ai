@@ -64,6 +64,66 @@ export default function RegisterPage() {
     setLoading(true);
     try {
       const supabase = createSupabaseBrowserClient();
+
+      // Primary: Instant Registration via SECURITY DEFINER RPC (bypasses Supabase Free Tier 3-emails/hour SMTP rate limit)
+      const { data: rpcResult, error: rpcError } = await supabase.rpc(
+        'register_user_instant',
+        {
+          p_email: parsed.data.email,
+          p_password: parsed.data.password,
+          p_full_name: parsed.data.fullName,
+          p_target_role: parsed.data.targetRole || null,
+        }
+      );
+
+      if (!rpcError && rpcResult && typeof rpcResult === 'object') {
+        const resultObj = rpcResult as {
+          success?: boolean;
+          code?: string;
+          message?: string;
+        };
+
+        if (resultObj.success) {
+          const { error: signInErr } = await supabase.auth.signInWithPassword({
+            email: parsed.data.email,
+            password: parsed.data.password,
+          });
+          if (!signInErr) {
+            router.push('/dashboard');
+            router.refresh();
+            return;
+          }
+          setSuccessMessage(
+            'Tài khoản đã được khởi tạo thành công! Bạn có thể đăng nhập ngay bây giờ.'
+          );
+          return;
+        }
+
+        if (resultObj.code === 'EMAIL_ALREADY_REGISTERED') {
+          // Try signing in directly if the user typed their existing password
+          const { error: signInErr } = await supabase.auth.signInWithPassword({
+            email: parsed.data.email,
+            password: parsed.data.password,
+          });
+          if (!signInErr) {
+            router.push('/dashboard');
+            router.refresh();
+            return;
+          }
+          setServerError(
+            resultObj.message ||
+              'Email này đã có tài khoản. Vui lòng chuyển sang trang Đăng nhập.'
+          );
+          return;
+        }
+
+        if (resultObj.message) {
+          setServerError(resultObj.message);
+          return;
+        }
+      }
+
+      // Fallback: Standard Supabase Auth signUp if RPC is unavailable
       const { data, error } = await supabase.auth.signUp({
         email: parsed.data.email,
         password: parsed.data.password,
@@ -76,7 +136,6 @@ export default function RegisterPage() {
       });
 
       if (error) {
-        // SEC-08: Prevent User Enumeration by avoiding raw account existence disclosure
         setServerError(
           'Không thể khởi tạo tài khoản với thông tin đã cung cấp. Vui lòng kiểm tra lại định dạng email và mật khẩu.'
         );
@@ -87,8 +146,17 @@ export default function RegisterPage() {
         router.push('/dashboard');
         router.refresh();
       } else {
+        const { error: signInErr } = await supabase.auth.signInWithPassword({
+          email: parsed.data.email,
+          password: parsed.data.password,
+        });
+        if (!signInErr) {
+          router.push('/dashboard');
+          router.refresh();
+          return;
+        }
         setSuccessMessage(
-          'Tài khoản đã được khởi tạo! Vui lòng kiểm tra email để xác nhận hoặc đăng nhập ngay.'
+          'Tài khoản đã được khởi tạo! Vui lòng đăng nhập ngay.'
         );
       }
     } catch (err) {

@@ -27,10 +27,7 @@ export const RegisterSchema = z
     password: z
       .string()
       .min(8, 'Mật khẩu phải có ít nhất 8 ký tự.')
-      .regex(
-        /^(?=.*[A-Za-z])(?=.*\d).+$/,
-        'Mật khẩu phải bao gồm cả chữ cái và chữ số.'
-      ),
+      .max(128, 'Mật khẩu quá dài.'),
     confirmPassword: z.string().min(1, 'Vui lòng xác nhận mật khẩu.'),
     targetRole: z
       .string()

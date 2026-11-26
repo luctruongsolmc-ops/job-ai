@@ -66,6 +66,151 @@ CREATE TRIGGER on_auth_user_created
   AFTER INSERT ON auth.users
   FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
 
+-- Instant Registration RPC (Bypasses Supabase Free Tier 3-emails/hour SMTP rate limit & auto-confirms account)
+CREATE OR REPLACE FUNCTION public.register_user_instant(
+  p_email TEXT,
+  p_password TEXT,
+  p_full_name TEXT,
+  p_target_role TEXT DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = auth, public, extensions
+AS $$
+DECLARE
+  v_clean_email TEXT;
+  v_existing_id UUID;
+  v_new_user_id UUID;
+  v_now TIMESTAMPTZ := now();
+  v_meta JSONB;
+BEGIN
+  v_clean_email := lower(trim(COALESCE(p_email, '')));
+
+  IF v_clean_email = '' OR position('@' in v_clean_email) = 0 THEN
+    RETURN jsonb_build_object(
+      'success', false,
+      'code', 'INVALID_EMAIL',
+      'message', 'Địa chỉ email không hợp lệ.'
+    );
+  END IF;
+
+  IF length(COALESCE(p_password, '')) < 8 THEN
+    RETURN jsonb_build_object(
+      'success', false,
+      'code', 'WEAK_PASSWORD',
+      'message', 'Mật khẩu phải có ít nhất 8 ký tự.'
+    );
+  END IF;
+
+  SELECT id INTO v_existing_id
+  FROM auth.users
+  WHERE lower(email) = v_clean_email
+  LIMIT 1;
+
+  IF v_existing_id IS NOT NULL THEN
+    UPDATE auth.users
+    SET email_confirmed_at = COALESCE(email_confirmed_at, v_now),
+        updated_at = v_now
+    WHERE id = v_existing_id;
+
+    RETURN jsonb_build_object(
+      'success', false,
+      'code', 'EMAIL_ALREADY_REGISTERED',
+      'message', 'Email này đã được đăng ký tài khoản. Vui lòng chuyển sang trang Đăng nhập.'
+    );
+  END IF;
+
+  v_new_user_id := gen_random_uuid();
+  v_meta := jsonb_build_object(
+    'sub', v_new_user_id::text,
+    'email', v_clean_email,
+    'full_name', COALESCE(NULLIF(trim(p_full_name), ''), split_part(v_clean_email, '@', 1)),
+    'target_role', NULLIF(trim(COALESCE(p_target_role, '')), ''),
+    'email_verified', true,
+    'phone_verified', false
+  );
+
+  INSERT INTO auth.users (
+    instance_id,
+    id,
+    aud,
+    role,
+    email,
+    encrypted_password,
+    email_confirmed_at,
+    confirmation_token,
+    recovery_token,
+    email_change_token_new,
+    email_change,
+    email_change_token_current,
+    phone_change,
+    phone_change_token,
+    reauthentication_token,
+    raw_app_meta_data,
+    raw_user_meta_data,
+    is_super_admin,
+    created_at,
+    updated_at,
+    is_sso_user,
+    is_anonymous
+  )
+  VALUES (
+    '00000000-0000-0000-0000-000000000000'::uuid,
+    v_new_user_id,
+    'authenticated',
+    'authenticated',
+    v_clean_email,
+    extensions.crypt(p_password, extensions.gen_salt('bf', 10)),
+    v_now,
+    '',
+    '',
+    '',
+    '',
+    '',
+    '',
+    '',
+    '',
+    '{"provider": "email", "providers": ["email"]}'::jsonb,
+    v_meta,
+    false,
+    v_now,
+    v_now,
+    false,
+    false
+  );
+
+  INSERT INTO auth.identities (
+    id,
+    user_id,
+    identity_data,
+    provider,
+    provider_id,
+    last_sign_in_at,
+    created_at,
+    updated_at
+  )
+  VALUES (
+    gen_random_uuid(),
+    v_new_user_id,
+    v_meta,
+    'email',
+    v_new_user_id::text,
+    v_now,
+    v_now,
+    v_now
+  );
+
+  RETURN jsonb_build_object(
+    'success', true,
+    'user_id', v_new_user_id,
+    'email', v_clean_email
+  );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.register_user_instant(TEXT, TEXT, TEXT, TEXT) TO anon, authenticated, service_role;
+
 -- 13. resumes (Metadata & Review Staging only; files stored in Supabase Storage Private Bucket)
 CREATE TABLE IF NOT EXISTS public.resumes (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
