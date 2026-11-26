@@ -1,0 +1,9 @@
+node_modules
+.next
+.env*
+!.env.example
+.data/jobintel-career-store.json
+.data/jobintel-saved-jobs.json
+.data/jobintel-matches-history.json
+.data/jobintel-jd-analyses.json
+.data/*.tmp
