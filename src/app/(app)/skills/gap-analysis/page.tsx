@@ -202,16 +202,18 @@ function SkillGapAnalysisContent() {
         </div>
       </div>
 
-      {/* Target Job URL Paste & Analyzer Card */}
-      <Card className="border-2 border-blue-600/80 shadow-xs">
-        <CardContent className="p-5">
+      {/* Target Job URL Paste & Analyzer Card (ACRU Bento Highlight) */}
+      <Card className="border border-slate-200/90 shadow-xs">
+        <CardContent className="p-6">
           <form onSubmit={handleFormSubmit} className="space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor="target-job-url-input"
-                className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-blue-700"
+                className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-900"
               >
-                <Link2 className="h-4 w-4" />
+                <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#ECFCCB] text-[#3F6212]">
+                  <Link2 className="h-3.5 w-3.5" />
+                </span>
                 Gắn Link Công việc Mục tiêu để Phân tích Khoảng cách Kỹ năng &amp;
                 Độ tương thích:
               </label>
@@ -310,9 +312,9 @@ function SkillGapAnalysisContent() {
 
       {currentReport && (
         <>
-          {/* Transparent Score & Formula Breakdown Card */}
-          <Card className="border-2 border-slate-900">
-            <CardHeader className="rounded-t-xl bg-slate-900 text-white">
+          {/* Transparent Score & Formula Breakdown Card (ACRU Editorial Hero Card) */}
+          <Card className="overflow-hidden border border-slate-200/90">
+            <CardHeader className="bg-[#111827] text-white">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="space-y-1.5">
                   {activeAnalyzedUrl && (
@@ -320,7 +322,7 @@ function SkillGapAnalysisContent() {
                       href={activeAnalyzedUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-md border border-blue-400/30 bg-blue-500/20 px-2.5 py-1 text-xs font-medium text-blue-200 hover:bg-blue-500/30"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#84CC16]/40 bg-[#84CC16]/15 px-3 py-1 text-xs font-semibold text-[#BEF264] hover:bg-[#84CC16]/25"
                     >
                       <Link2 className="h-3.5 w-3.5" />
                       <span className="max-w-md truncate">
@@ -329,7 +331,7 @@ function SkillGapAnalysisContent() {
                       <ExternalLink className="h-3 w-3 shrink-0" />
                     </a>
                   )}
-                  <CardTitle className="text-xl font-bold text-white">
+                  <CardTitle className="text-xl font-extrabold text-white">
                     {currentReport.job_title} — {currentReport.company_name}
                   </CardTitle>
                   <CardDescription className="text-slate-300">
@@ -337,12 +339,12 @@ function SkillGapAnalysisContent() {
                   </CardDescription>
                 </div>
 
-                <div className="flex items-center gap-3 rounded-xl bg-slate-800 px-5 py-3 text-right">
+                <div className="flex items-center gap-3 rounded-2xl border border-[#84CC16]/30 bg-slate-800/90 px-5 py-3 text-right">
                   <div>
-                    <span className="block text-[11px] uppercase tracking-wider text-slate-400">
+                    <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
                       Matching Score
                     </span>
-                    <span className="tabular-metric text-3xl font-extrabold text-emerald-400">
+                    <span className="tabular-metric text-3xl font-extrabold text-[#A3E635]">
                       {currentReport.overall_score}
                     </span>
                     <span className="text-sm font-semibold text-slate-400">
@@ -354,6 +356,25 @@ function SkillGapAnalysisContent() {
             </CardHeader>
 
             <CardContent className="space-y-4 pt-5">
+              {/* ACRU Multi-Segment Progress Strip for Overall Compatibility */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-slate-600">
+                    Tiến độ tương thích tổng thể với yêu cầu JD
+                  </span>
+                  <span className="tabular-metric font-bold text-slate-900">
+                    {currentReport.overall_score}%
+                  </span>
+                </div>
+                <div className="h-3 w-full overflow-hidden rounded-full bg-slate-100 p-0.5">
+                  <div
+                    className="acru-lime-stripes h-full rounded-full transition-all duration-500"
+                    style={{
+                      width: `${Math.max(6, Math.min(100, currentReport.overall_score))}%`,
+                    }}
+                  />
+                </div>
+              </div>
               {/* 5 Weighted Component Scores */}
               <div className="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-5">
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">

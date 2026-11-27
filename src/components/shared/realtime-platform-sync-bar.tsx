@@ -118,16 +118,17 @@ export function RealtimePlatformSyncBar({
   }, [autoSyncEnabled, triggerRealtimeSync]);
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+    <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_2px_10px_-3px_rgba(15,23,42,0.03)]">
       <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
         {/* Left Platform Source Filter & Counters (Background Auto-Sync runs silently) */}
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="text-xs font-semibold text-slate-800">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
+              <span className="h-2 w-2 rounded-full bg-[#84CC16]" />
               Kết nối trực tiếp: TopCV • VietnamWorks • YBOX.vn • JobsGO • Upzi
             </span>
             <span className="flex items-center gap-1 text-[11px] text-slate-500">
-              <Clock className="h-3 w-3 text-blue-600" />
+              <Clock className="h-3 w-3 text-[#65A30D]" />
               Đồng bộ gần nhất: <strong>{lastUpdatedText}</strong>
             </span>
           </div>
@@ -138,10 +139,10 @@ export function RealtimePlatformSyncBar({
               <button
                 type="button"
                 onClick={() => onSelectSourceFilter('')}
-                className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                className={`rounded-full border px-3 py-1 text-xs font-bold transition-all ${
                   !selectedSourceFilter
-                    ? 'border-slate-900 bg-slate-900 text-white'
-                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                    ? 'border-[#111827] bg-[#111827] text-white shadow-2xs'
+                    : 'border-slate-200/90 bg-[#F8FAFC] text-slate-700 hover:bg-slate-100'
                 }`}
               >
                 Tất cả nguồn
@@ -153,10 +154,10 @@ export function RealtimePlatformSyncBar({
               return (
                 <div
                   key={p.code}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors ${
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-all ${
                     isSelected
-                      ? 'border-blue-600 bg-blue-50 text-blue-900 font-bold'
-                      : 'border-slate-200 bg-slate-50/70 text-slate-700'
+                      ? 'border-[#84CC16] bg-[#ECFCCB] text-slate-950 font-bold shadow-2xs'
+                      : 'border-slate-200/80 bg-[#F8FAFC] text-slate-700 hover:border-slate-300'
                   }`}
                 >
                   <button

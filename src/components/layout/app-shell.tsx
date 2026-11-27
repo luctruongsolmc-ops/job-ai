@@ -10,14 +10,16 @@ import {
   Target,
   BookmarkCheck,
   Settings,
-  Database,
   LogOut,
   LogIn,
   Menu,
   X,
   Activity,
-  ShieldCheck,
-  Bot,
+  Search,
+  Bell,
+  Zap,
+  ChevronsLeft,
+  ChevronsRight,
 } from 'lucide-react';
 import { cn } from '@/lib/utils/formatters';
 import { Button } from '@/components/ui/button';
@@ -96,6 +98,8 @@ export function AppShell({
   const pathname = usePathname();
   const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [quickSearchQuery, setQuickSearchQuery] = useState('');
   const [signingOut, setSigningOut] = useState(false);
   const [lang, setLang] = useState<'vi' | 'en'>('vi');
 
@@ -148,39 +152,59 @@ export function AppShell({
     }
   }
 
+  function handleQuickSearchSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const q = quickSearchQuery.trim();
+    if (!q) {
+      router.push('/jobs');
+      return;
+    }
+    router.push(`/jobs?q=${encodeURIComponent(q)}`);
+  }
+
   const renderNavSection = (title: string, items: NavItem[]) => (
-    <div className="mb-6">
-      <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-        {title}
-      </p>
+    <div className="mb-5">
+      {!sidebarCollapsed && (
+        <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+          {title}
+        </p>
+      )}
       <nav className="space-y-1">
         {items.map((item) => {
           const Icon = item.icon;
           const isActive =
             pathname === item.href || pathname.startsWith(`${item.href}/`);
+          const labelText = lang === 'en' ? item.labelEn : item.label;
           return (
             <Link
               key={item.href}
               href={item.href}
               onClick={() => setMobileMenuOpen(false)}
+              title={sidebarCollapsed ? labelText : undefined}
               className={cn(
-                'flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
+                'group relative flex items-center justify-between rounded-xl px-3 py-2.5 text-[13px] transition-all duration-150',
                 isActive
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                  ? 'bg-[#F3F5F8] font-bold text-slate-950 shadow-2xs'
+                  : 'font-medium text-slate-500 hover:bg-slate-100/80 hover:text-slate-900'
               )}
             >
+              {/* ACRU Signature Active Left Indicator Pill */}
+              {isActive && (
+                <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-[#111827]" />
+              )}
               <span className="flex items-center gap-3">
                 <Icon
                   className={cn(
-                    'h-4 w-4 shrink-0',
-                    isActive ? 'text-white' : 'text-slate-400'
+                    'h-4 w-4 shrink-0 transition-colors',
+                    isActive
+                      ? 'text-slate-950'
+                      : 'text-slate-400 group-hover:text-slate-700'
                   )}
                 />
-                <span>{lang === 'en' ? item.labelEn : item.label}</span>
+                {!sidebarCollapsed && <span className="truncate">{labelText}</span>}
               </span>
-              {item.badge && (
-                <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-300">
+              {!sidebarCollapsed && item.badge && (
+                <span className="rounded-full bg-[#111827] px-2 py-0.5 text-[10px] font-bold text-white">
                   {item.badge}
                 </span>
               )}
@@ -192,31 +216,33 @@ export function AppShell({
   );
 
   const sidebarContent = (
-    <div className="flex h-full flex-col justify-between bg-slate-900 px-4 py-5 text-slate-100">
+    <div className="acru-sidebar-surface flex h-full flex-col justify-between bg-white px-4 py-5 text-slate-900">
       <div>
-        {/* Brand Header */}
+        {/* ACRU Editorial Brand Header */}
         <Link
           href="/"
-          className="mb-8 flex items-center gap-3 px-2 focus:outline-none"
+          className="mb-7 flex items-center gap-3 px-2 focus:outline-none"
         >
           <img
             src="/brand-logo.jpg"
             alt="JOBINTEL AI Logo"
-            className="h-10 w-10 shrink-0 rounded-xl border border-slate-700 bg-white object-contain p-0.5 shadow-sm"
+            className="h-9 w-9 shrink-0 rounded-xl border border-slate-200 bg-white object-contain p-0.5 shadow-2xs"
           />
-          <div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-base font-bold tracking-tight text-white">
-                JOBINTEL
-              </span>
-              <span className="rounded bg-blue-500/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-blue-300">
-                AI
-              </span>
+          {!sidebarCollapsed && (
+            <div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-base font-extrabold tracking-tight text-slate-950">
+                  JOBINTEL
+                </span>
+                <span className="rounded-md bg-[#ECFCCB] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#3F6212]">
+                  AI
+                </span>
+              </div>
+              <p className="text-[11px] font-medium text-slate-400">
+                Labor Market Intelligence
+              </p>
             </div>
-            <p className="text-[11px] text-slate-400">
-              Job Analysis &amp; Intelligence
-            </p>
-          </div>
+          )}
         </Link>
 
         {renderNavSection(
@@ -233,52 +259,82 @@ export function AppShell({
         )}
       </div>
 
-      {/* User Footer */}
-      <div className="space-y-3 border-t border-slate-800 pt-4">
-        {userEmail ? (
-          <div className="flex items-center justify-between rounded-lg bg-slate-800/40 px-3 py-2.5">
-            <div className="flex min-w-0 flex-1 items-center gap-2.5">
-              <img
-                src="/brand-logo.jpg"
-                alt="Avatar"
-                className="h-8 w-8 shrink-0 rounded-full border border-slate-600 bg-white object-contain p-0.5"
-              />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-semibold text-white">
-                  {userFullName || 'Ứng viên'}
-                </p>
-                <p className="truncate text-[11px] text-slate-400">
-                  {userEmail}
-                </p>
-              </div>
+      {/* Bottom ACRU-style Quick Insight Callout + Collapse Sidebar */}
+      <div className="space-y-3 pt-3">
+        {!sidebarCollapsed && (
+          <div className="rounded-2xl border border-slate-200/80 bg-[#F8FAFC] p-3.5 shadow-2xs">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#111827] text-[#BEF264]">
+                <Zap className="h-3.5 w-3.5" />
+              </span>
+              <span className="rounded-full bg-[#ECFCCB] px-2 py-0.5 font-mono text-[10px] font-bold text-[#3F6212]">
+                AI Engine
+              </span>
             </div>
+            <p className="text-xs font-bold text-slate-900">
+              {lang === 'en'
+                ? 'Skill Gap & CV Matching'
+                : 'Đối chiếu CV & Khoảng cách Kỹ năng'}
+            </p>
+            <p className="mt-0.5 text-[11px] text-slate-500 leading-relaxed">
+              {lang === 'en'
+                ? 'Paste any job link for 0-100 compatibility scoring.'
+                : 'Gắn link tuyển dụng bất kỳ để chấm điểm tương thích 0–100.'}
+            </p>
+            <Link
+              href="/skills/gap-analysis"
+              className="mt-2.5 flex w-full items-center justify-center rounded-xl bg-[#111827] px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-slate-800"
+            >
+              {lang === 'en' ? 'Analyze Now' : 'Phân tích ngay'}
+            </Link>
+          </div>
+        )}
+
+        {/* User Footer / Collapse Button */}
+        <div className="flex items-center justify-between border-t border-slate-100 pt-3">
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed((c) => !c)}
+            className="hidden items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 lg:inline-flex"
+            title={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
+          >
+            {sidebarCollapsed ? (
+              <ChevronsRight className="h-4 w-4" />
+            ) : (
+              <>
+                <ChevronsLeft className="h-3.5 w-3.5" />
+                <span>
+                  {lang === 'en' ? 'Collapse sidebar' : 'Thu gọn thanh bên'}
+                </span>
+              </>
+            )}
+          </button>
+
+          {userEmail && !sidebarCollapsed && (
             <button
               type="button"
               onClick={handleSignOut}
               disabled={signingOut}
-              title="Đăng xuất"
-              className="ml-2 rounded-md p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+              title={lang === 'en' ? 'Sign Out' : 'Đăng xuất'}
+              className="rounded-xl p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-900"
             >
               <LogOut className="h-4 w-4" />
             </button>
-          </div>
-        ) : (
-          <Link
-            href="/login"
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-500 transition-colors"
-          >
-            <LogIn className="h-3.5 w-3.5" />
-            Đăng nhập / Đăng ký
-          </Link>
-        )}
+          )}
+        </div>
       </div>
     </div>
   );
 
   return (
-    <div className="app-shell-root min-h-screen bg-slate-50 text-slate-900">
-      {/* Desktop Fixed Sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 border-r border-slate-800 lg:block">
+    <div className="app-shell-root min-h-screen bg-[#F3F5F8] text-slate-900">
+      {/* Desktop Fixed Sidebar (ACRU Clean White Surface) */}
+      <aside
+        className={cn(
+          'fixed inset-y-0 left-0 z-40 hidden border-r border-slate-200/80 bg-white transition-all duration-200 lg:block',
+          sidebarCollapsed ? 'w-20' : 'w-64'
+        )}
+      >
         {sidebarContent}
       </aside>
 
@@ -286,14 +342,14 @@ export function AppShell({
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div
-            className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
+            className="fixed inset-0 bg-slate-950/40 backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
           />
           <div className="fixed inset-y-0 left-0 w-72 shadow-2xl">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(false)}
-              className="absolute right-3 top-4 rounded-md p-1.5 text-slate-400 hover:text-white"
+              className="absolute right-3 top-4 rounded-xl p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
               aria-label="Đóng menu"
             >
               <X className="h-5 w-5" />
@@ -304,60 +360,114 @@ export function AppShell({
       )}
 
       {/* Main Content Area */}
-      <div className="lg:pl-64">
-        {/* Sticky Glassmorphic Topbar */}
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200/80 bg-white/85 px-4 backdrop-blur-md sm:px-6">
-          <div className="flex items-center gap-3">
+      <div
+        className={cn(
+          'transition-all duration-200',
+          sidebarCollapsed ? 'lg:pl-20' : 'lg:pl-64'
+        )}
+      >
+        {/* ACRU-inspired Minimal Floating Topbar */}
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200/70 bg-[#F3F5F8]/85 px-4 backdrop-blur-md sm:px-6 lg:px-8">
+          <div className="flex flex-1 items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
+              className="rounded-xl border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50 lg:hidden"
               aria-label="Mở menu điều hướng"
             >
               <Menu className="h-5 w-5" />
             </button>
-            <div className="flex items-center gap-2">
-              <Badge variant="blue">
-                <Activity className="h-3.5 w-3.5" />
+
+            {/* ACRU Pill Quick Search Bar */}
+            <form
+              onSubmit={handleQuickSearchSubmit}
+              className="relative hidden w-full max-w-xs sm:block"
+            >
+              <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
+              <input
+                type="text"
+                value={quickSearchQuery}
+                onChange={(e) => setQuickSearchQuery(e.target.value)}
+                placeholder={
+                  lang === 'en'
+                    ? 'Quick search jobs, skills...'
+                    : 'Tìm nhanh việc làm, kỹ năng...'
+                }
+                className="h-9 w-full rounded-full border border-slate-200/80 bg-white pl-9 pr-4 text-xs font-medium text-slate-800 placeholder:text-slate-400 shadow-2xs transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-[#84CC16]/30"
+              />
+            </form>
+
+            <div className="hidden items-center gap-2 md:flex">
+              <Badge variant="emerald">
+                <Activity className="h-3 w-3" />
                 Vietnam Market Scope
               </Badge>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          {/* Right Action Pills & User Identity Card (ACRU Header Style) */}
+          <div className="flex items-center gap-2.5">
+            <Link
+              href="/jobs"
+              title={lang === 'en' ? 'Explore live jobs' : 'Khám phá việc làm mới'}
+              className="hidden h-9 w-9 items-center justify-center rounded-full border border-slate-200/90 bg-white text-slate-600 shadow-2xs transition-colors hover:border-slate-300 hover:text-slate-950 sm:flex"
+            >
+              <Bell className="h-4 w-4" />
+            </Link>
+
+            <Link
+              href="/settings"
+              title={lang === 'en' ? 'Settings' : 'Cài đặt'}
+              className="hidden h-9 w-9 items-center justify-center rounded-full border border-slate-200/90 bg-white text-slate-600 shadow-2xs transition-colors hover:border-slate-300 hover:text-slate-950 sm:flex"
+            >
+              <Settings className="h-4 w-4" />
+            </Link>
+
             {userEmail ? (
-              <div className="flex items-center gap-2.5">
-                <img
-                  src="/brand-logo.jpg"
-                  alt="User Avatar"
-                  className="h-8 w-8 rounded-full border border-slate-200 bg-white object-contain p-0.5 shadow-2xs"
-                />
-                <span className="hidden text-xs text-slate-600 md:inline-block">
-                  Xin chào,{' '}
-                  <strong className="font-semibold text-slate-900">
-                    {userFullName || userEmail}
-                  </strong>
-                </span>
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/career/profile"
+                  className="flex items-center gap-2.5 rounded-full border border-slate-200/90 bg-white py-1 pl-1.5 pr-3.5 shadow-2xs transition-colors hover:border-slate-300"
+                >
+                  <img
+                    src="/brand-logo.jpg"
+                    alt="User Avatar"
+                    className="h-7 w-7 rounded-full border border-slate-200 bg-white object-contain p-0.5"
+                  />
+                  <div className="hidden text-left leading-tight md:block">
+                    <p className="max-w-[140px] truncate text-xs font-bold text-slate-900">
+                      {userFullName || userEmail.split('@')[0]}
+                    </p>
+                    <p className="max-w-[140px] truncate text-[10px] text-slate-400">
+                      {userEmail}
+                    </p>
+                  </div>
+                </Link>
+
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={handleSignOut}
                   disabled={signingOut}
+                  className="rounded-full"
                 >
                   <LogOut className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Đăng xuất</span>
+                  <span className="hidden sm:inline">
+                    {lang === 'en' ? 'Sign out' : 'Đăng xuất'}
+                  </span>
                 </Button>
               </div>
             ) : (
               <div className="flex items-center gap-2">
                 <Link href="/login">
-                  <Button variant="outline" size="sm">
-                    Đăng nhập
+                  <Button variant="outline" size="sm" className="rounded-full">
+                    <LogIn className="h-3.5 w-3.5" />
+                    {lang === 'en' ? 'Sign In' : 'Đăng nhập'}
                   </Button>
                 </Link>
                 <Link href="/register">
-                  <Button variant="primary" size="sm">
-                    Tạo tài khoản
+                  <Button variant="primary" size="sm" className="rounded-full">
+                    {lang === 'en' ? 'Create Account' : 'Tạo tài khoản'}
                   </Button>
                 </Link>
               </div>

@@ -52,12 +52,12 @@ import { VIETNAM_PROVINCES } from '@/modules/ingestion/location-normalizer';
 import { RealtimePlatformSyncBar } from '@/components/shared/realtime-platform-sync-bar';
 
 const CHART_COLORS = [
-  '#2563EB',
-  '#0F172A',
-  '#059669',
-  '#4F46E5',
-  '#D97706',
-  '#0284C7',
+  '#84CC16',
+  '#65A30D',
+  '#F59E0B',
+  '#111827',
+  '#A3E635',
+  '#F97316',
 ];
 
 export default function MarketOverviewDashboardPage() {
@@ -328,29 +328,36 @@ export default function MarketOverviewDashboardPage() {
         />
       ) : (
         <>
-          {/* 6 MANDATORY KPI CARDS */}
+          {/* 6 MANDATORY KPI CARDS (ACRU Editorial Bento Style) */}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {/* KPI 1: Total Active Jobs */}
             <Card className="premium-card-lift">
               <CardHeader className="pb-2">
                 <div className="flex items-center justify-between">
-                  <CardDescription className="font-semibold text-slate-600">
+                  <CardDescription className="font-semibold text-slate-500">
                     1. Tổng số Việc làm Đang tuyển (Total Active Jobs)
                   </CardDescription>
-                  <Briefcase className="h-4 w-4 text-blue-600" />
+                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#F3F5F8] text-slate-900">
+                    <Briefcase className="h-4 w-4" />
+                  </span>
                 </div>
-                <CardTitle className="tabular-metric text-3xl font-bold text-slate-900">
-                  {analytics.kpis.totalActiveJobs}
+                <CardTitle className="tabular-metric pt-1 text-3xl font-extrabold tracking-tight text-slate-950">
+                  {analytics.kpis.totalActiveJobs.toLocaleString('vi-VN')}
                 </CardTitle>
               </CardHeader>
-              <CardContent className="flex items-center justify-between text-xs text-slate-500">
-                <span>Tổng số tin tuyển dụng đang mở</span>
-                <Link
-                  href="/jobs"
-                  className="font-semibold text-blue-600 hover:underline"
-                >
-                  Xem danh sách →
-                </Link>
+              <CardContent className="space-y-2.5 text-xs text-slate-500">
+                <div className="flex h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                  <div className="acru-lime-stripes h-full w-4/5 rounded-full" />
+                </div>
+                <div className="flex items-center justify-between">
+                  <span>Tổng số tin tuyển dụng đang mở</span>
+                  <Link
+                    href="/jobs"
+                    className="font-bold text-slate-900 hover:text-[#65A30D] hover:underline"
+                  >
+                    Xem danh sách →
+                  </Link>
+                </div>
               </CardContent>
             </Card>
 
@@ -358,17 +365,24 @@ export default function MarketOverviewDashboardPage() {
             <Card className="premium-card-lift">
               <CardHeader className="pb-2">
                 <div className="flex items-center justify-between">
-                  <CardDescription className="font-semibold text-slate-600">
+                  <CardDescription className="font-semibold text-slate-500">
                     2. Việc làm Mới trong Tuần (New Jobs This Week)
                   </CardDescription>
-                  <CalendarPlus className="h-4 w-4 text-emerald-600" />
+                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#ECFCCB] text-[#3F6212]">
+                    <CalendarPlus className="h-4 w-4" />
+                  </span>
                 </div>
-                <CardTitle className="tabular-metric text-3xl font-bold text-emerald-700">
-                  +{analytics.kpis.newJobsThisWeek}
+                <CardTitle className="tabular-metric pt-1 text-3xl font-extrabold tracking-tight text-slate-950">
+                  +{analytics.kpis.newJobsThisWeek.toLocaleString('vi-VN')}
                 </CardTitle>
               </CardHeader>
-              <CardContent className="text-xs text-slate-500">
-                Tính trong chu kỳ 7 ngày gần nhất của tập dữ liệu
+              <CardContent className="space-y-2 text-xs text-slate-500">
+                <div className="flex items-center gap-1.5">
+                  <span className="inline-flex items-center rounded-full bg-[#ECFCCB] px-2 py-0.5 text-[11px] font-bold text-[#3F6212]">
+                    ↗ Active Velocity
+                  </span>
+                  <span>Chu kỳ 7 ngày gần nhất</span>
+                </div>
               </CardContent>
             </Card>
 
@@ -376,13 +390,15 @@ export default function MarketOverviewDashboardPage() {
             <Card className="premium-card-lift">
               <CardHeader className="pb-2">
                 <div className="flex items-center justify-between">
-                  <CardDescription className="font-semibold text-slate-600">
+                  <CardDescription className="font-semibold text-slate-500">
                     3. Doanh nghiệp Đang tuyển (Total Companies Hiring)
                   </CardDescription>
-                  <Building2 className="h-4 w-4 text-blue-600" />
+                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#F3F5F8] text-slate-900">
+                    <Building2 className="h-4 w-4" />
+                  </span>
                 </div>
-                <CardTitle className="tabular-metric text-3xl font-bold text-slate-900">
-                  {analytics.kpis.totalCompaniesHiring}
+                <CardTitle className="tabular-metric pt-1 text-3xl font-extrabold tracking-tight text-slate-950">
+                  {analytics.kpis.totalCompaniesHiring.toLocaleString('vi-VN')}
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-xs text-slate-500">
@@ -394,17 +410,22 @@ export default function MarketOverviewDashboardPage() {
             <Card className="premium-card-lift">
               <CardHeader className="pb-2">
                 <div className="flex items-center justify-between">
-                  <CardDescription className="font-semibold text-slate-600">
+                  <CardDescription className="font-semibold text-slate-500">
                     4. Mức lương Trung vị (Median Monthly Salary)
                   </CardDescription>
-                  <Banknote className="h-4 w-4 text-emerald-600" />
+                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#ECFCCB] text-[#3F6212]">
+                    <Banknote className="h-4 w-4" />
+                  </span>
                 </div>
                 {analytics.kpis.salary.status === 'AVAILABLE' ? (
-                  <CardTitle className="tabular-metric text-3xl font-bold text-emerald-700">
-                    {analytics.kpis.salary.medianSalaryMillionVnd} triệu VNĐ
+                  <CardTitle className="tabular-metric pt-1 text-3xl font-extrabold tracking-tight text-slate-950">
+                    {analytics.kpis.salary.medianSalaryMillionVnd}{' '}
+                    <span className="text-lg font-bold text-[#4D7C0F]">
+                      triệu VNĐ
+                    </span>
                   </CardTitle>
                 ) : (
-                  <CardTitle className="flex items-center gap-1.5 text-base font-bold text-amber-800">
+                  <CardTitle className="flex items-center gap-1.5 pt-1 text-base font-bold text-amber-800">
                     <AlertTriangle className="h-4 w-4 text-amber-600" />
                     Insufficient Data (Chưa đủ cỡ mẫu)
                   </CardTitle>
@@ -413,7 +434,7 @@ export default function MarketOverviewDashboardPage() {
               <CardContent className="text-xs text-slate-500">
                 {analytics.kpis.salary.status === 'AVAILABLE' ? (
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="tabular-metric">
+                    <span className="tabular-metric font-medium text-slate-600">
                       P25: {analytics.kpis.salary.p25SalaryMillionVnd}M • P75:{' '}
                       {analytics.kpis.salary.p75SalaryMillionVnd}M
                     </span>
@@ -434,19 +455,24 @@ export default function MarketOverviewDashboardPage() {
             <Card className="premium-card-lift">
               <CardHeader className="pb-2">
                 <div className="flex items-center justify-between">
-                  <CardDescription className="font-semibold text-slate-600">
+                  <CardDescription className="font-semibold text-slate-500">
                     5. Kỹ năng Yêu cầu Cao nhất (Most Demanded Skills)
                   </CardDescription>
-                  <Award className="h-4 w-4 text-blue-600" />
+                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#F3F5F8] text-slate-900">
+                    <Award className="h-4 w-4" />
+                  </span>
                 </div>
-                <CardTitle className="truncate text-lg font-bold text-slate-900">
+                <CardTitle className="truncate pt-1 text-xl font-extrabold text-slate-950">
                   {analytics.kpis.mostDemandedSkills[0]?.name || 'Chưa có'}
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="flex flex-wrap gap-1.5">
-                  {analytics.kpis.mostDemandedSkills.slice(0, 4).map((sk) => (
-                    <Badge key={sk.skillId} variant="blue">
+                  {analytics.kpis.mostDemandedSkills.slice(0, 4).map((sk, idx) => (
+                    <Badge
+                      key={sk.skillId}
+                      variant={idx === 0 ? 'emerald' : 'default'}
+                    >
                       {sk.name} ({sk.count})
                     </Badge>
                   ))}
@@ -454,26 +480,38 @@ export default function MarketOverviewDashboardPage() {
               </CardContent>
             </Card>
 
-            {/* KPI 6: Most Active Industries */}
+            {/* KPI 6: Most Active Industries (with ACRU Segmented Bar Strip) */}
             <Card className="premium-card-lift">
               <CardHeader className="pb-2">
                 <div className="flex items-center justify-between">
-                  <CardDescription className="font-semibold text-slate-600">
+                  <CardDescription className="font-semibold text-slate-500">
                     6. Ngành Tuyển dụng Sôi động (Most Active Industries)
                   </CardDescription>
-                  <Layers className="h-4 w-4 text-blue-600" />
+                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#ECFCCB] text-[#3F6212]">
+                    <Layers className="h-4 w-4" />
+                  </span>
                 </div>
-                <CardTitle className="truncate text-lg font-bold text-slate-900">
+                <CardTitle className="truncate pt-1 text-xl font-extrabold text-slate-950">
                   {analytics.kpis.mostActiveIndustries[0]?.nameVi || 'Chưa có'}
                 </CardTitle>
               </CardHeader>
-              <CardContent className="text-xs text-slate-600">
-                Chiếm{' '}
-                <strong className="tabular-metric">
-                  {analytics.kpis.mostActiveIndustries[0]?.sharePercent ?? 0}%
-                </strong>{' '}
-                tổng nhu cầu ({analytics.kpis.mostActiveIndustries[0]?.count ?? 0}{' '}
-                vị trí)
+              <CardContent className="space-y-2.5 text-xs text-slate-600">
+                {/* ACRU Segmented Multi-Color Bar Strip */}
+                <div className="flex h-2.5 w-full gap-1">
+                  <span className="acru-segment-pill h-full flex-[3] rounded-sm bg-[#F59E0B]" />
+                  <span className="acru-segment-pill h-full flex-[2] rounded-sm bg-[#FBBF24]" />
+                  <span className="acru-segment-pill h-full flex-[2] rounded-sm bg-[#A3E635]" />
+                  <span className="acru-segment-pill h-full flex-[4] rounded-sm bg-[#84CC16]" />
+                  <span className="acru-segment-pill h-full flex-[2] rounded-sm bg-slate-200" />
+                </div>
+                <div>
+                  Chiếm{' '}
+                  <strong className="tabular-metric font-bold text-slate-900">
+                    {analytics.kpis.mostActiveIndustries[0]?.sharePercent ?? 0}%
+                  </strong>{' '}
+                  tổng nhu cầu ({analytics.kpis.mostActiveIndustries[0]?.count ?? 0}{' '}
+                  vị trí)
+                </div>
               </CardContent>
             </Card>
           </div>
@@ -514,10 +552,10 @@ export default function MarketOverviewDashboardPage() {
                         type="monotone"
                         dataKey="jobCount"
                         name="Số tin đăng"
-                        stroke="#2563EB"
-                        fill="#93C5FD"
-                        fillOpacity={0.35}
-                        strokeWidth={2}
+                        stroke="#65A30D"
+                        fill="#BEF264"
+                        fillOpacity={0.45}
+                        strokeWidth={2.5}
                       />
                     </AreaChart>
                   </ResponsiveContainer>
@@ -625,7 +663,7 @@ export default function MarketOverviewDashboardPage() {
                       <Bar
                         dataKey="jobCount"
                         name="Số tin yêu cầu"
-                        fill="#2563EB"
+                        fill="#84CC16"
                         radius={[0, 6, 6, 0]}
                       />
                     </BarChart>
@@ -697,7 +735,7 @@ export default function MarketOverviewDashboardPage() {
                         <Bar
                           dataKey="jobCount"
                           name="Số lượng việc làm"
-                          fill="#059669"
+                          fill="#65A30D"
                           radius={[6, 6, 0, 0]}
                         />
                       </BarChart>
@@ -785,7 +823,7 @@ export default function MarketOverviewDashboardPage() {
                       <Bar
                         dataKey="jobCount"
                         name="Số vị trí"
-                        fill="#4F46E5"
+                        fill="#F59E0B"
                         radius={[6, 6, 0, 0]}
                       />
                     </BarChart>
