@@ -202,16 +202,16 @@ function SkillGapAnalysisContent() {
         </div>
       </div>
 
-      {/* Target Job URL Paste & Analyzer Card (ACRU Bento Highlight) */}
-      <Card className="border border-slate-200/90 shadow-xs">
+      {/* Target Job URL Paste & Analyzer Card */}
+      <Card className="border-2 border-blue-600/80 shadow-xs">
         <CardContent className="p-6">
           <form onSubmit={handleFormSubmit} className="space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor="target-job-url-input"
-                className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-900"
+                className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-blue-700"
               >
-                <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#ECFCCB] text-[#3F6212]">
+                <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
                   <Link2 className="h-3.5 w-3.5" />
                 </span>
                 Gắn Link Công việc Mục tiêu để Phân tích Khoảng cách Kỹ năng &amp;
@@ -312,9 +312,9 @@ function SkillGapAnalysisContent() {
 
       {currentReport && (
         <>
-          {/* Transparent Score & Formula Breakdown Card (ACRU Editorial Hero Card) */}
-          <Card className="overflow-hidden border border-slate-200/90">
-            <CardHeader className="bg-[#111827] text-white">
+          {/* Transparent Score & Formula Breakdown Card */}
+          <Card className="overflow-hidden border-2 border-slate-900">
+            <CardHeader className="bg-slate-900 text-white">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="space-y-1.5">
                   {activeAnalyzedUrl && (
@@ -322,7 +322,7 @@ function SkillGapAnalysisContent() {
                       href={activeAnalyzedUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[#84CC16]/40 bg-[#84CC16]/15 px-3 py-1 text-xs font-semibold text-[#BEF264] hover:bg-[#84CC16]/25"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-blue-400/30 bg-blue-500/20 px-3 py-1 text-xs font-semibold text-blue-200 hover:bg-blue-500/30"
                     >
                       <Link2 className="h-3.5 w-3.5" />
                       <span className="max-w-md truncate">
@@ -339,12 +339,12 @@ function SkillGapAnalysisContent() {
                   </CardDescription>
                 </div>
 
-                <div className="flex items-center gap-3 rounded-2xl border border-[#84CC16]/30 bg-slate-800/90 px-5 py-3 text-right">
+                <div className="flex items-center gap-3 rounded-2xl border border-slate-700 bg-slate-800 px-5 py-3 text-right">
                   <div>
                     <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
                       Matching Score
                     </span>
-                    <span className="tabular-metric text-3xl font-extrabold text-[#A3E635]">
+                    <span className="tabular-metric text-3xl font-extrabold text-emerald-400">
                       {currentReport.overall_score}
                     </span>
                     <span className="text-sm font-semibold text-slate-400">
@@ -356,7 +356,7 @@ function SkillGapAnalysisContent() {
             </CardHeader>
 
             <CardContent className="space-y-4 pt-5">
-              {/* ACRU Multi-Segment Progress Strip for Overall Compatibility */}
+              {/* Progress Strip for Overall Compatibility */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-slate-600">
@@ -366,9 +366,9 @@ function SkillGapAnalysisContent() {
                     {currentReport.overall_score}%
                   </span>
                 </div>
-                <div className="h-3 w-full overflow-hidden rounded-full bg-slate-100 p-0.5">
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
                   <div
-                    className="acru-lime-stripes h-full rounded-full transition-all duration-500"
+                    className="h-full rounded-full bg-blue-600 transition-all duration-500"
                     style={{
                       width: `${Math.max(6, Math.min(100, currentReport.overall_score))}%`,
                     }}

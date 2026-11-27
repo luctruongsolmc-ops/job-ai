@@ -235,7 +235,7 @@ export function FloatingCopilotWidget() {
             touchAction: 'none',
           }}
           title="Kéo để di chuyển nút Chat tới bất kỳ vị trí nào, hoặc bấm để mở AI Career Copilot"
-          className={`fixed z-50 flex select-none items-center gap-2.5 rounded-full bg-[#111827] px-4 py-3 text-xs font-bold text-white shadow-2xl ring-2 ring-[#84CC16]/70 transition-all hover:bg-slate-800 ${
+          className={`fixed z-50 flex select-none items-center gap-2.5 rounded-full bg-slate-900 px-4 py-3 text-xs font-bold text-white shadow-2xl ring-2 ring-blue-500/60 transition-all hover:bg-slate-800 ${
             isDragging ? 'cursor-grabbing opacity-90 scale-105' : 'cursor-grab'
           }`}
         >
