@@ -109,24 +109,24 @@ function LoginFormContent() {
   }
 
   return (
-    <Card className="w-full max-w-md border-slate-200/90 shadow-lg">
-      <CardHeader className="space-y-2 pb-4">
+    <Card className="w-full max-w-md border-slate-200/90 p-1 shadow-[0_8px_30px_rgb(15,23,42,0.06)]">
+      <CardHeader className="space-y-2.5 pb-4">
         <div className="flex items-center justify-between">
-          <span className="inline-flex items-center gap-1.5 rounded-md bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">
-            <Lock className="h-3.5 w-3.5" />
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200/80 bg-blue-50/90 px-3 py-1 text-xs font-semibold text-blue-700">
+            <Lock aria-hidden="true" className="h-3.5 w-3.5" />
             Xác thực Bảo mật RLS
           </span>
           <Link
             href="/"
-            className="text-xs font-medium text-slate-500 hover:text-slate-900"
+            className="text-xs font-semibold text-slate-500 transition-colors hover:text-slate-900"
           >
             Trang chủ
           </Link>
         </div>
-        <CardTitle className="text-xl font-bold text-slate-900">
+        <CardTitle className="pt-1 text-2xl font-bold text-slate-900">
           Đăng nhập vào JOBINTEL AI
         </CardTitle>
-        <CardDescription>
+        <CardDescription className="text-xs text-slate-600">
           Truy cập hồ sơ nghề nghiệp, phân tích JD và báo cáo khoảng cách kỹ
           năng cá nhân hóa.
         </CardDescription>

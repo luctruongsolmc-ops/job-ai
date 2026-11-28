@@ -16,6 +16,8 @@ import {
   Maximize2,
   Minimize2,
   Trash2,
+  BarChart3,
+  Search,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -31,22 +33,26 @@ interface WidgetMessage {
 
 const QUICK_STARTERS = [
   {
-    label: '📊 Báo cáo xu hướng việc làm & mức lương',
+    icon: BarChart3,
+    label: 'Báo cáo xu hướng việc làm & mức lương',
     prompt:
       'Hãy lập báo cáo xu hướng thị trường việc làm hiện tại, mức lương trung vị theo cấp bậc và top kỹ năng đang được săn đón nhất.',
   },
   {
-    label: '🎯 Tìm việc làm phù hợp nhất với CV của tôi',
+    icon: Target,
+    label: 'Tìm việc làm phù hợp nhất với CV của tôi',
     prompt:
       'Hãy tìm và chấm điểm các công việc phù hợp nhất với hồ sơ và kỹ năng hiện tại của tôi.',
   },
   {
-    label: '🧠 Phân tích điểm mạnh, điểm yếu & kỹ năng thiếu trong CV',
+    icon: Sparkles,
+    label: 'Phân tích điểm mạnh, điểm yếu & kỹ năng thiếu trong CV',
     prompt:
       'Phân tích chi tiết CV của tôi: những kỹ năng mạnh, những kỹ năng thị trường đang cần nhưng tôi còn thiếu và gợi ý việc làm.',
   },
   {
-    label: '💰 Phân tích mức lương theo cấp bậc Junior / Middle / Senior',
+    icon: Banknote,
+    label: 'Phân tích mức lương theo cấp bậc Junior / Middle / Senior',
     prompt:
       'Phân tích mức lương trung vị (P25, P50, P75) theo từng cấp bậc kinh nghiệm trên thị trường hiện nay.',
   },
@@ -401,16 +407,23 @@ export function FloatingCopilotWidget() {
                   thực tế và đối chiếu với Hồ sơ CV của bạn.
                 </p>
                 <div className="flex flex-col gap-1.5">
-                  {QUICK_STARTERS.map((q) => (
-                    <button
-                      key={q.label}
-                      type="button"
-                      onClick={() => askCopilot(q.prompt)}
-                      className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-left font-medium text-slate-800 shadow-2xs transition-colors hover:border-blue-600 hover:bg-blue-50/40 hover:text-blue-700"
-                    >
-                      {q.label}
-                    </button>
-                  ))}
+                  {QUICK_STARTERS.map((q) => {
+                    const StarterIcon = q.icon;
+                    return (
+                      <button
+                        key={q.label}
+                        type="button"
+                        onClick={() => askCopilot(q.prompt)}
+                        className="flex items-center gap-2.5 rounded-xl border border-slate-200/90 bg-white px-3 py-2.5 text-left font-medium text-slate-800 shadow-2xs transition-all hover:border-blue-600 hover:bg-blue-50/40 hover:text-blue-700"
+                      >
+                        <StarterIcon
+                          aria-hidden="true"
+                          className="h-4 w-4 shrink-0 text-blue-600"
+                        />
+                        <span>{q.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -440,13 +453,19 @@ export function FloatingCopilotWidget() {
                     </div>
                     {/* Deep Question Analysis Trace Header */}
                     {m.payload?.questionAnalysis && (
-                      <div className="rounded-lg border border-blue-200 bg-blue-50/70 px-2.5 py-1.5 text-[11px] text-blue-950">
-                        <span className="font-bold text-blue-700">
-                          🔍 Phân tích câu hỏi:{' '}
-                        </span>
-                        <span>
-                          {m.payload.questionAnalysis.understoodSummaryVi}
-                        </span>
+                      <div className="flex items-start gap-1.5 rounded-xl border border-blue-200/80 bg-blue-50/70 px-2.5 py-1.5 text-[11px] text-blue-950">
+                        <Search
+                          aria-hidden="true"
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600"
+                        />
+                        <div>
+                          <span className="font-bold text-blue-700">
+                            Phân tích câu hỏi:{' '}
+                          </span>
+                          <span>
+                            {m.payload.questionAnalysis.understoodSummaryVi}
+                          </span>
+                        </div>
                       </div>
                     )}
 

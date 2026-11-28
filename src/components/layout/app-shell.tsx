@@ -17,9 +17,10 @@ import {
   Activity,
   Search,
   Bell,
-  Zap,
+  Sparkles,
   ChevronsLeft,
   ChevronsRight,
+  Compass,
 } from 'lucide-react';
 import { cn } from '@/lib/utils/formatters';
 import { Button } from '@/components/ui/button';
@@ -73,7 +74,7 @@ const CAREER_NAV_ITEMS: NavItem[] = [
     label: 'Lộ trình sự nghiệp',
     labelEn: 'Career Roadmap',
     href: '/roadmap',
-    icon: Activity,
+    icon: Compass,
   },
 ];
 
@@ -163,9 +164,9 @@ export function AppShell({
   }
 
   const renderNavSection = (title: string, items: NavItem[]) => (
-    <div className="mb-5">
+    <div className="mb-6">
       {!sidebarCollapsed && (
-        <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+        <p className="mb-2 px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
           {title}
         </p>
       )}
@@ -184,23 +185,29 @@ export function AppShell({
               className={cn(
                 'group relative flex items-center justify-between rounded-xl px-3 py-2.5 text-[13px] transition-all duration-150',
                 isActive
-                  ? 'bg-blue-600 font-semibold text-white shadow-sm'
-                  : 'font-medium text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                  ? 'bg-blue-50/90 font-bold text-blue-700 ring-1 ring-blue-600/15 shadow-[0_1px_2px_rgba(37,99,235,0.06)]'
+                  : 'font-medium text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
               )}
             >
+              {isActive && (
+                <span
+                  aria-hidden="true"
+                  className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-blue-600"
+                />
+              )}
               <span className="flex items-center gap-3">
                 <Icon
                   className={cn(
                     'h-4 w-4 shrink-0 transition-colors',
                     isActive
-                      ? 'text-white'
-                      : 'text-slate-400 group-hover:text-white'
+                      ? 'text-blue-600'
+                      : 'text-slate-400 group-hover:text-slate-700'
                   )}
                 />
                 {!sidebarCollapsed && <span className="truncate">{labelText}</span>}
               </span>
               {!sidebarCollapsed && item.badge && (
-                <span className="rounded-full bg-[#111827] px-2 py-0.5 text-[10px] font-bold text-white">
+                <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-700">
                   {item.badge}
                 </span>
               )}
@@ -212,7 +219,7 @@ export function AppShell({
   );
 
   const sidebarContent = (
-    <div className="acru-sidebar-surface flex h-full flex-col justify-between bg-slate-900 px-4 py-5 text-slate-100">
+    <div className="acru-sidebar-surface flex h-full flex-col justify-between bg-white px-4 py-5 text-slate-800">
       <div>
         {/* Brand Header */}
         <Link
@@ -222,20 +229,20 @@ export function AppShell({
           <img
             src="/brand-logo.jpg"
             alt="JOBINTEL AI Logo"
-            className="h-10 w-10 shrink-0 rounded-xl border border-slate-700 bg-white object-contain p-0.5 shadow-sm"
+            className="h-10 w-10 shrink-0 rounded-xl border border-slate-200/90 bg-white object-contain p-0.5 shadow-2xs"
           />
           {!sidebarCollapsed && (
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="text-base font-bold tracking-tight text-white">
+                <span className="text-base font-extrabold tracking-tight text-slate-900">
                   JOBINTEL
                 </span>
-                <span className="rounded bg-blue-500/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-blue-300">
+                <span className="rounded-md bg-blue-600 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
                   AI
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400">
-                Job Analysis &amp; Intelligence
+              <p className="text-[11px] font-medium text-slate-400">
+                Labor Market Intelligence
               </p>
             </div>
           )}
@@ -258,28 +265,28 @@ export function AppShell({
       {/* Bottom Quick Insight Callout + Collapse Sidebar */}
       <div className="space-y-3 pt-3">
         {!sidebarCollapsed && (
-          <div className="rounded-2xl border border-slate-800 bg-slate-800/50 p-3.5">
+          <div className="rounded-2xl border border-blue-200/70 bg-gradient-to-br from-blue-50/90 via-indigo-50/40 to-white p-4 shadow-2xs">
             <div className="mb-2 flex items-center justify-between">
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-600 text-white">
-                <Zap className="h-3.5 w-3.5" />
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600 text-white shadow-2xs">
+                <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
               </span>
-              <span className="rounded-full bg-blue-500/20 px-2 py-0.5 font-mono text-[10px] font-bold text-blue-300">
-                AI Engine
+              <span className="rounded-full border border-blue-200 bg-white px-2 py-0.5 font-mono text-[10px] font-bold text-blue-700">
+                AI Matching
               </span>
             </div>
-            <p className="text-xs font-bold text-white">
+            <p className="text-xs font-bold text-slate-900">
               {lang === 'en'
                 ? 'Skill Gap & CV Matching'
                 : 'Đối chiếu CV & Khoảng cách Kỹ năng'}
             </p>
-            <p className="mt-0.5 text-[11px] text-slate-400 leading-relaxed">
+            <p className="mt-1 text-[11px] text-slate-600 leading-relaxed">
               {lang === 'en'
                 ? 'Paste any job link for 0-100 compatibility scoring.'
                 : 'Gắn link tuyển dụng bất kỳ để chấm điểm tương thích 0–100.'}
             </p>
             <Link
               href="/skills/gap-analysis"
-              className="mt-2.5 flex w-full items-center justify-center rounded-xl bg-blue-600 px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-blue-500"
+              className="mt-3 flex w-full items-center justify-center rounded-xl bg-blue-600 px-3 py-2 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-blue-700"
             >
               {lang === 'en' ? 'Analyze Now' : 'Phân tích ngay'}
             </Link>
@@ -287,11 +294,11 @@ export function AppShell({
         )}
 
         {/* User Footer / Collapse Button */}
-        <div className="flex items-center justify-between border-t border-slate-800 pt-3">
+        <div className="flex items-center justify-between border-t border-slate-200/80 pt-3">
           <button
             type="button"
             onClick={() => setSidebarCollapsed((c) => !c)}
-            className="hidden items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-400 transition-colors hover:bg-slate-800 hover:text-white lg:inline-flex"
+            className="hidden items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 lg:inline-flex"
             title={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
           >
             {sidebarCollapsed ? (
@@ -312,7 +319,7 @@ export function AppShell({
               onClick={handleSignOut}
               disabled={signingOut}
               title={lang === 'en' ? 'Sign Out' : 'Đăng xuất'}
-              className="rounded-xl p-1.5 text-slate-400 transition-colors hover:bg-slate-800 hover:text-white"
+              className="rounded-xl p-1.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600"
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -323,11 +330,11 @@ export function AppShell({
   );
 
   return (
-    <div className="app-shell-root min-h-screen bg-[#F3F5F8] text-slate-900">
-      {/* Desktop Fixed Sidebar */}
+    <div className="app-shell-root min-h-screen bg-[#F8FAFC] text-slate-900">
+      {/* Desktop Fixed Minimalist Light Sidebar */}
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-40 hidden border-r border-slate-800 bg-slate-900 transition-all duration-200 lg:block',
+          'fixed inset-y-0 left-0 z-40 hidden border-r border-slate-200/85 bg-white transition-all duration-200 lg:block',
           sidebarCollapsed ? 'w-20' : 'w-64'
         )}
       >
@@ -362,8 +369,8 @@ export function AppShell({
           sidebarCollapsed ? 'lg:pl-20' : 'lg:pl-64'
         )}
       >
-        {/* ACRU-inspired Minimal Floating Topbar */}
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200/70 bg-[#F3F5F8]/85 px-4 backdrop-blur-md sm:px-6 lg:px-8">
+        {/* Minimalist Glassmorphic Floating Topbar */}
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200/80 bg-white/85 px-4 shadow-[0_1px_2px_rgba(15,23,42,0.02)] backdrop-blur-md sm:px-6 lg:px-8">
           <div className="flex flex-1 items-center gap-3">
             <button
               type="button"
@@ -374,56 +381,61 @@ export function AppShell({
               <Menu className="h-5 w-5" />
             </button>
 
-            {/* ACRU Pill Quick Search Bar */}
+            {/* Quick Search Bar */}
             <form
               onSubmit={handleQuickSearchSubmit}
-              className="relative hidden w-full max-w-xs sm:block"
+              className="relative hidden w-full max-w-md sm:block"
             >
-              <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-slate-400"
+              />
               <input
                 type="text"
                 value={quickSearchQuery}
                 onChange={(e) => setQuickSearchQuery(e.target.value)}
                 placeholder={
                   lang === 'en'
-                    ? 'Quick search jobs, skills...'
-                    : 'Tìm nhanh việc làm, kỹ năng...'
+                    ? 'Quick search jobs, companies, skills...'
+                    : 'Tìm nhanh việc làm, doanh nghiệp, kỹ năng...'
                 }
-                className="h-9 w-full rounded-full border border-slate-200/80 bg-white pl-9 pr-4 text-xs font-medium text-slate-800 placeholder:text-slate-400 shadow-2xs transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-[#84CC16]/30"
+                className="h-9 w-full rounded-full border border-slate-200/90 bg-slate-50/90 pl-9 pr-4 text-xs font-medium text-slate-800 placeholder:text-slate-400 transition-all hover:border-slate-300 focus:border-blue-600 focus:bg-white focus:outline-none focus:ring-3 focus:ring-blue-600/15"
               />
             </form>
 
             <div className="hidden items-center gap-2 md:flex">
               <Badge variant="blue">
-                <Activity className="h-3 w-3" />
+                <Activity aria-hidden="true" className="h-3 w-3" />
                 Vietnam Market Scope
               </Badge>
             </div>
           </div>
 
-          {/* Right Action Pills & User Identity Card (ACRU Header Style) */}
+          {/* Right Action Pills & User Identity Card */}
           <div className="flex items-center gap-2.5">
             <Link
               href="/jobs"
               title={lang === 'en' ? 'Explore live jobs' : 'Khám phá việc làm mới'}
-              className="hidden h-9 w-9 items-center justify-center rounded-full border border-slate-200/90 bg-white text-slate-600 shadow-2xs transition-colors hover:border-slate-300 hover:text-slate-950 sm:flex"
+              aria-label={lang === 'en' ? 'Explore live jobs' : 'Khám phá việc làm mới'}
+              className="hidden h-9 w-9 items-center justify-center rounded-full border border-slate-200/90 bg-white text-slate-600 shadow-2xs transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950 sm:flex"
             >
-              <Bell className="h-4 w-4" />
+              <Bell aria-hidden="true" className="h-4 w-4" />
             </Link>
 
             <Link
               href="/settings"
               title={lang === 'en' ? 'Settings' : 'Cài đặt'}
-              className="hidden h-9 w-9 items-center justify-center rounded-full border border-slate-200/90 bg-white text-slate-600 shadow-2xs transition-colors hover:border-slate-300 hover:text-slate-950 sm:flex"
+              aria-label={lang === 'en' ? 'Settings' : 'Cài đặt'}
+              className="hidden h-9 w-9 items-center justify-center rounded-full border border-slate-200/90 bg-white text-slate-600 shadow-2xs transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950 sm:flex"
             >
-              <Settings className="h-4 w-4" />
+              <Settings aria-hidden="true" className="h-4 w-4" />
             </Link>
 
             {userEmail ? (
               <div className="flex items-center gap-2">
                 <Link
                   href="/career/profile"
-                  className="flex items-center gap-2.5 rounded-full border border-slate-200/90 bg-white py-1 pl-1.5 pr-3.5 shadow-2xs transition-colors hover:border-slate-300"
+                  className="flex items-center gap-2.5 rounded-full border border-slate-200/90 bg-white py-1 pl-1.5 pr-3.5 shadow-2xs transition-colors hover:border-slate-300 hover:bg-slate-50/60"
                 >
                   <img
                     src="/brand-logo.jpg"
@@ -434,7 +446,7 @@ export function AppShell({
                     <p className="max-w-[140px] truncate text-xs font-bold text-slate-900">
                       {userFullName || userEmail.split('@')[0]}
                     </p>
-                    <p className="max-w-[140px] truncate text-[10px] text-slate-400">
+                    <p className="max-w-[140px] truncate text-[10px] text-slate-500">
                       {userEmail}
                     </p>
                   </div>
@@ -447,7 +459,7 @@ export function AppShell({
                   disabled={signingOut}
                   className="rounded-full"
                 >
-                  <LogOut className="h-3.5 w-3.5" />
+                  <LogOut aria-hidden="true" className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">
                     {lang === 'en' ? 'Sign out' : 'Đăng xuất'}
                   </span>
@@ -457,7 +469,7 @@ export function AppShell({
               <div className="flex items-center gap-2">
                 <Link href="/login">
                   <Button variant="outline" size="sm" className="rounded-full">
-                    <LogIn className="h-3.5 w-3.5" />
+                    <LogIn aria-hidden="true" className="h-3.5 w-3.5" />
                     {lang === 'en' ? 'Sign In' : 'Đăng nhập'}
                   </Button>
                 </Link>
@@ -471,7 +483,7 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
           {children}
         </main>
         <FloatingCopilotWidget />

@@ -171,25 +171,25 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12 sm:px-6">
-      <Card className="w-full max-w-lg border-slate-200/90 shadow-lg">
-        <CardHeader className="space-y-2 pb-4">
+    <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] px-4 py-12 sm:px-6">
+      <Card className="w-full max-w-lg border-slate-200/90 p-1 shadow-[0_8px_30px_rgb(15,23,42,0.06)]">
+        <CardHeader className="space-y-2.5 pb-4">
           <div className="flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
-              <UserPlus className="h-3.5 w-3.5" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50/90 px-3 py-1 text-xs font-semibold text-emerald-700">
+              <UserPlus aria-hidden="true" className="h-3.5 w-3.5" />
               Khởi tạo Hồ sơ Nghề nghiệp
             </span>
             <Link
               href="/"
-              className="text-xs font-medium text-slate-500 hover:text-slate-900"
+              className="text-xs font-semibold text-slate-500 transition-colors hover:text-slate-900"
             >
               Trang chủ
             </Link>
           </div>
-          <CardTitle className="text-xl font-bold text-slate-900">
+          <CardTitle className="pt-1 text-2xl font-bold text-slate-900">
             Tạo tài khoản JOBINTEL AI
           </CardTitle>
-          <CardDescription>
+          <CardDescription className="text-xs text-slate-600">
             Thiết lập hồ sơ cá nhân để đối chiếu năng lực với nhu cầu tuyển
             dụng thực tế tại Việt Nam.
           </CardDescription>

@@ -253,7 +253,7 @@ export default function JobExplorerPage() {
                   );
                   setPage(1);
                 }}
-                className="flex h-10 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-blue-600 focus:outline-none"
+                className="flex h-10 w-full rounded-xl border border-slate-200/95 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 focus:border-blue-600 focus:outline-none"
               >
                 <option value="posted_date">Sắp xếp: Mới đăng gần nhất</option>
                 <option value="relevance">Sắp xếp: Độ liên quan từ khóa</option>
@@ -271,7 +271,7 @@ export default function JobExplorerPage() {
                 setIndustry(e.target.value);
                 setPage(1);
               }}
-              className="flex h-9 w-full rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 text-xs text-slate-700 focus:border-blue-600 focus:bg-white focus:outline-none"
+              className="flex h-10 w-full rounded-xl border border-slate-200/95 bg-slate-50/80 px-3 text-xs font-medium text-slate-700 focus:border-blue-600 focus:bg-white focus:outline-none"
             >
               <option value="">Tất cả ngành nghề</option>
               {meta?.facets.industries.map((ind) => (
@@ -288,7 +288,7 @@ export default function JobExplorerPage() {
                 setProvince(e.target.value);
                 setPage(1);
               }}
-              className="flex h-9 w-full rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 text-xs text-slate-700 focus:border-blue-600 focus:bg-white focus:outline-none"
+              className="flex h-10 w-full rounded-xl border border-slate-200/95 bg-slate-50/80 px-3 text-xs font-medium text-slate-700 focus:border-blue-600 focus:bg-white focus:outline-none"
             >
               <option value="">Tất cả Tỉnh / Thành phố</option>
               {meta?.facets.provinces.map((p) => (
@@ -305,7 +305,7 @@ export default function JobExplorerPage() {
                 setSeniority(e.target.value);
                 setPage(1);
               }}
-              className="flex h-9 w-full rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 text-xs text-slate-700 focus:border-blue-600 focus:bg-white focus:outline-none"
+              className="flex h-10 w-full rounded-xl border border-slate-200/95 bg-slate-50/80 px-3 text-xs font-medium text-slate-700 focus:border-blue-600 focus:bg-white focus:outline-none"
             >
               {SENIORITY_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -321,7 +321,7 @@ export default function JobExplorerPage() {
                 setSalaryMinMillion(Number(e.target.value));
                 setPage(1);
               }}
-              className="flex h-9 w-full rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 text-xs text-slate-700 focus:border-blue-600 focus:bg-white focus:outline-none"
+              className="flex h-10 w-full rounded-xl border border-slate-200/95 bg-slate-50/80 px-3 text-xs font-medium text-slate-700 focus:border-blue-600 focus:bg-white focus:outline-none"
             >
               <option value={0}>Mức lương: Tất cả</option>
               <option value={15}>Từ 15 triệu VNĐ/tháng</option>
@@ -337,7 +337,7 @@ export default function JobExplorerPage() {
                 setWorkMode(e.target.value);
                 setPage(1);
               }}
-              className="flex h-9 w-full rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 text-xs text-slate-700 focus:border-blue-600 focus:bg-white focus:outline-none"
+              className="flex h-10 w-full rounded-xl border border-slate-200/95 bg-slate-50/80 px-3 text-xs font-medium text-slate-700 focus:border-blue-600 focus:bg-white focus:outline-none"
             >
               {WORK_MODE_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -353,7 +353,7 @@ export default function JobExplorerPage() {
                 setEmploymentType(e.target.value);
                 setPage(1);
               }}
-              className="flex h-9 w-full rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 text-xs text-slate-700 focus:border-blue-600 focus:bg-white focus:outline-none"
+              className="flex h-10 w-full rounded-xl border border-slate-200/95 bg-slate-50/80 px-3 text-xs font-medium text-slate-700 focus:border-blue-600 focus:bg-white focus:outline-none"
             >
               {EMPLOYMENT_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -365,9 +365,9 @@ export default function JobExplorerPage() {
 
           {/* Quick Skill Chips & Reset Row */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="mr-1 flex items-center gap-1 text-xs font-semibold text-slate-500">
-                <Filter className="h-3.5 w-3.5" />
+                <Filter aria-hidden="true" className="h-3.5 w-3.5" />
                 Kỹ năng phổ biến:
               </span>
               {meta?.facets.skills.slice(0, 8).map((sk) => {
@@ -380,10 +380,10 @@ export default function JobExplorerPage() {
                       setSkill(active ? '' : sk.slug);
                       setPage(1);
                     }}
-                    className={`rounded-md border px-2 py-0.5 text-xs font-medium transition-colors ${
+                    className={`whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
                       active
-                        ? 'border-blue-600 bg-blue-600 text-white'
-                        : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'
+                        ? 'border-blue-600 bg-blue-600 text-white shadow-2xs'
+                        : 'border-slate-200/90 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900'
                     }`}
                   >
                     {sk.name} ({sk.count})
@@ -460,7 +460,7 @@ export default function JobExplorerPage() {
               key={job.id}
               className="premium-card-lift flex flex-col justify-between"
             >
-              <CardHeader className="space-y-3 pb-3">
+              <CardHeader className="space-y-3.5 pb-3">
                 {/* Top Status & Save Button Row */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Badge variant="blue" className="text-[11px]">
@@ -479,10 +479,10 @@ export default function JobExplorerPage() {
                           ? 'Bỏ lưu việc làm này'
                           : 'Lưu việc làm yêu thích'
                       }
-                      className={`rounded-lg border p-1.5 transition-colors ${
+                      className={`rounded-xl border p-1.5 transition-colors ${
                         job.is_saved
                           ? 'border-blue-200 bg-blue-50 text-blue-600'
-                          : 'border-slate-200 bg-white text-slate-400 hover:text-slate-700'
+                          : 'border-slate-200/90 bg-white text-slate-400 hover:border-slate-300 hover:text-slate-700'
                       }`}
                     >
                       {job.is_saved ? (
@@ -495,54 +495,63 @@ export default function JobExplorerPage() {
                 </div>
 
                 {/* Job Title & Company */}
-                <div>
-                  <Link
-                    href={`/jobs/${job.id}`}
-                    className="group block focus:outline-none"
+                <div className="flex items-start gap-3">
+                  <div
+                    aria-hidden="true"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200/80 bg-slate-50 text-xs font-extrabold uppercase text-blue-600"
                   >
-                    <CardTitle className="line-clamp-2 text-base font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
-                      {job.normalized_title}
-                    </CardTitle>
-                  </Link>
-                  <p className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                    <Building2 className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                    <span className="truncate">{job.company_name}</span>
-                  </p>
+                    {(job.company_name || 'J').slice(0, 2)}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <Link
+                      href={`/jobs/${job.id}`}
+                      className="group block focus:outline-none"
+                    >
+                      <CardTitle className="line-clamp-2 text-base font-bold text-slate-900 transition-colors group-hover:text-blue-600">
+                        {job.normalized_title}
+                      </CardTitle>
+                    </Link>
+                    <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-slate-600">
+                      <Building2 className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                      <span className="truncate">{job.company_name}</span>
+                    </p>
+                  </div>
                 </div>
               </CardHeader>
 
               <CardContent className="space-y-3.5 pb-4">
-                {/* Metadata Grid: Salary, Location, Experience, Employment Type */}
-                <div className="space-y-1.5 rounded-lg bg-slate-50 p-3 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-1.5 text-slate-500">
-                      <Banknote className="h-3.5 w-3.5 text-emerald-600" />
-                      Mức lương:
-                    </span>
-                    <span className="tabular-metric font-bold text-emerald-700">
-                      {formatSalaryRange({
-                        isDisclosed: job.is_salary_disclosed,
-                        salaryMin: job.salary_min,
-                        salaryMax: job.salary_max,
-                        currency: job.currency,
-                        salaryType: job.salary_type,
-                      })}
-                    </span>
-                  </div>
+                {/* Highlighted Salary Pill */}
+                <div className="flex items-center justify-between rounded-xl border border-emerald-200/75 bg-emerald-50/50 px-3.5 py-2 text-xs">
+                  <span className="flex items-center gap-1.5 font-medium text-emerald-800">
+                    <Banknote className="h-3.5 w-3.5 text-emerald-600" />
+                    Mức lương:
+                  </span>
+                  <span className="tabular-metric font-bold text-emerald-700">
+                    {formatSalaryRange({
+                      isDisclosed: job.is_salary_disclosed,
+                      salaryMin: job.salary_min,
+                      salaryMax: job.salary_max,
+                      currency: job.currency,
+                      salaryType: job.salary_type,
+                    })}
+                  </span>
+                </div>
 
+                {/* Metadata Grid: Location, Experience, Posted Date */}
+                <div className="space-y-2 rounded-xl border border-slate-100 bg-slate-50/75 p-3 text-xs">
                   <div className="flex items-center justify-between">
                     <span className="flex items-center gap-1.5 text-slate-500">
                       <MapPin className="h-3.5 w-3.5 text-blue-600" />
                       Địa điểm:
                     </span>
-                    <span className="font-medium text-slate-800">
+                    <span className="font-semibold text-slate-800">
                       {job.province_name} ({job.work_mode})
                     </span>
                   </div>
 
                   <div className="flex items-center justify-between">
                     <span className="flex items-center gap-1.5 text-slate-500">
-                      <Briefcase className="h-3.5 w-3.5 text-slate-500" />
+                      <Briefcase className="h-3.5 w-3.5 text-slate-400" />
                       Kinh nghiệm:
                     </span>
                     <span className="font-medium text-slate-800">
@@ -555,10 +564,10 @@ export default function JobExplorerPage() {
 
                   <div className="flex items-center justify-between">
                     <span className="flex items-center gap-1.5 text-slate-500">
-                      <Calendar className="h-3.5 w-3.5 text-slate-500" />
+                      <Calendar className="h-3.5 w-3.5 text-slate-400" />
                       Ngày đăng:
                     </span>
-                    <span className="tabular-metric text-slate-700">
+                    <span className="tabular-metric text-slate-600">
                       {formatRelativeDateVi(job.posted_date)} •{' '}
                       {job.employment_type}
                     </span>
@@ -585,15 +594,15 @@ export default function JobExplorerPage() {
                 </div>
               </CardContent>
 
-              <CardFooter className="flex items-center justify-between border-t border-slate-100 pt-3 text-xs">
-                <div className="flex items-center gap-2 text-[11px] text-slate-500">
-                  <span>Nguồn: {job.source_name}</span>
+              <CardFooter className="flex items-center justify-between border-t border-slate-100 pt-3.5 text-xs">
+                <div className="flex items-center gap-2 text-[11px] font-medium text-slate-500">
+                  <span>{job.source_name}</span>
                   {job.original_url && (
                     <a
                       href={job.original_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-0.5 font-medium text-blue-600 hover:underline"
+                      className="inline-flex items-center gap-0.5 font-semibold text-blue-600 hover:underline"
                     >
                       Gốc
                       <ExternalLink className="h-3 w-3" />
@@ -602,9 +611,9 @@ export default function JobExplorerPage() {
                 </div>
 
                 <Link href={`/jobs/${job.id}`}>
-                  <Button variant="outline" size="sm">
+                  <Button variant="outline" size="sm" className="rounded-full">
                     <Sparkles className="h-3.5 w-3.5 text-blue-600" />
-                    Chi tiết & Phân tích JD
+                    Chi tiết &amp; Phân tích JD
                   </Button>
                 </Link>
               </CardFooter>

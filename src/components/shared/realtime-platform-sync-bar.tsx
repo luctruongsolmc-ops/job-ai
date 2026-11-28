@@ -134,26 +134,29 @@ export function RealtimePlatformSyncBar({
   }, [autoSyncEnabled, refreshIntervalMinutes, triggerRealtimeSync]);
 
   return (
-    <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_2px_10px_-3px_rgba(15,23,42,0.03)]">
+    <div className="rounded-2xl border border-slate-200/85 bg-white p-4 shadow-[0_1px_3px_0_rgba(15,23,42,0.02),0_4px_12px_-2px_rgba(15,23,42,0.03)] sm:px-5">
       <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
-        {/* Left Platform Source Filter & Counters (Background Auto-Sync runs silently) */}
-        <div className="space-y-2.5">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-              <span className="h-2 w-2 rounded-full bg-blue-600" />
-              Kết nối trực tiếp: TopCV • VietnamWorks • YBOX.vn • JobsGO • Upzi
+        {/* Left Platform Source Filter & Counters */}
+        <div className="w-full space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2 text-xs font-bold text-slate-800">
+              <span className="relative flex h-2.5 w-2.5">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500" />
+              </span>
+              Nguồn dữ liệu trực tiếp: TopCV • VietnamWorks • YBOX.vn • JobsGO • Upzi
             </span>
-            <span className="flex items-center gap-1 text-[11px] text-slate-500">
-              <Clock className="h-3 w-3 text-blue-600" />
-              Đồng bộ gần nhất: <strong>{lastUpdatedText}</strong>
+            <span className="flex items-center gap-1.5 rounded-full bg-slate-50 px-3 py-1 text-[11px] text-slate-500 ring-1 ring-slate-200/70">
+              <Clock aria-hidden="true" className="h-3 w-3 text-blue-600" />
+              Đồng bộ: <strong className="text-slate-700">{lastUpdatedText}</strong>
               {autoSyncEnabled && (
-                <span className="ml-1 text-slate-400">
-                  • Tự cập nhật mỗi {refreshIntervalMinutes} phút
+                <span className="text-slate-400">
+                  • Chu kỳ {refreshIntervalMinutes}p
                 </span>
               )}
               {syncing && (
                 <span className="ml-1 font-semibold text-blue-600">
-                  (Đang cập nhật tin mới...)
+                  (Đang cập nhật...)
                 </span>
               )}
             </span>
@@ -165,10 +168,10 @@ export function RealtimePlatformSyncBar({
               <button
                 type="button"
                 onClick={() => onSelectSourceFilter('')}
-                className={`rounded-full border px-3 py-1 text-xs font-semibold transition-all ${
+                className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all ${
                   !selectedSourceFilter
-                    ? 'border-slate-900 bg-slate-900 text-white shadow-2xs'
-                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                    ? 'border-blue-600 bg-blue-600 text-white shadow-2xs'
+                    : 'border-slate-200/90 bg-slate-50/80 text-slate-700 hover:border-slate-300 hover:bg-slate-100'
                 }`}
               >
                 Tất cả nguồn
@@ -178,41 +181,37 @@ export function RealtimePlatformSyncBar({
             {platforms.map((p) => {
               const isSelected = selectedSourceFilter === p.code;
               return (
-                <div
+                <button
                   key={p.code}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-all ${
+                  type="button"
+                  onClick={() =>
+                    onSelectSourceFilter
+                      ? onSelectSourceFilter(isSelected ? '' : p.code)
+                      : triggerRealtimeSync(
+                          p.code as
+                            | 'TOPCV'
+                            | 'VIETNAMWORKS'
+                            | 'YBOX'
+                            | 'JOBSGO'
+                            | 'UPZI'
+                        )
+                  }
+                  title={`Lọc dữ liệu từ ${p.name} (${p.domain})`}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition-all focus:outline-none ${
                     isSelected
-                      ? 'border-blue-600 bg-blue-50 text-blue-900 font-bold shadow-2xs'
-                      : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:border-slate-300'
+                      ? 'border-blue-600 bg-blue-50 font-bold text-blue-800 ring-2 ring-blue-600/15'
+                      : 'border-slate-200/90 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
                   }`}
                 >
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onSelectSourceFilter
-                        ? onSelectSourceFilter(isSelected ? '' : p.code)
-                        : triggerRealtimeSync(
-                            p.code as
-                              | 'TOPCV'
-                              | 'VIETNAMWORKS'
-                              | 'YBOX'
-                              | 'JOBSGO'
-                              | 'UPZI'
-                          )
-                    }
-                    className="flex items-center gap-1.5 focus:outline-none"
-                    title={`Lọc dữ liệu từ ${p.name} (${p.domain})`}
+                  <Globe aria-hidden="true" className="h-3.5 w-3.5 text-blue-600" />
+                  <span className="font-semibold">{p.name}</span>
+                  <Badge
+                    variant={p.badgeColor}
+                    className="tabular-metric font-mono text-[10px]"
                   >
-                    <Globe className="h-3 w-3 text-blue-600" />
-                    <span className="font-semibold">{p.name}</span>
-                    <Badge
-                      variant={p.badgeColor}
-                      className="tabular-metric font-mono text-[10px]"
-                    >
-                      {p.activeJobCount}
-                    </Badge>
-                  </button>
-                </div>
+                    {p.activeJobCount}
+                  </Badge>
+                </button>
               );
             })}
           </div>

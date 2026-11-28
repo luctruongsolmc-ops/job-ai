@@ -139,11 +139,16 @@ export default function MarketOverviewDashboardPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-5 lg:flex-row lg:items-center">
+      {/* Modern Minimalist Executive Header */}
+      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/85 bg-white p-5 shadow-[0_1px_3px_0_rgba(15,23,42,0.02)] sm:p-6 lg:flex-row lg:items-center">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Tổng quan Thị trường Lao động (Market Overview)
+          <div className="mb-1.5 flex items-center gap-2">
+            <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-blue-600">
+              REAL-TIME MARKET INTELLIGENCE
+            </span>
+          </div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+            Tổng quan Thị trường Lao động
           </h1>
           <p className="mt-1 text-sm text-slate-600">
             Phân tích nhu cầu tuyển dụng, phân bổ ngành, địa phương, xu hướng kỹ
@@ -154,10 +159,10 @@ export default function MarketOverviewDashboardPage() {
         {/* Data Freshness Timestamp */}
         <div className="flex flex-wrap items-center gap-2 text-xs">
           {analytics && (
-            <span className="flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-slate-600">
-              <Clock className="h-3.5 w-3.5 text-blue-600" />
+            <span className="flex items-center gap-1.5 rounded-full border border-blue-200/80 bg-blue-50/70 px-3.5 py-1.5 text-slate-700">
+              <Clock aria-hidden="true" className="h-3.5 w-3.5 text-blue-600" />
               Cập nhật:{' '}
-              <strong>
+              <strong className="font-bold text-slate-900">
                 {formatRelativeDateVi(analytics.dataFreshness.lastUpdatedAt)}
               </strong>
             </span>
@@ -172,28 +177,28 @@ export default function MarketOverviewDashboardPage() {
         onSelectSourceFilter={(code) => setSourceCode(code)}
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs">
-        <span className="font-semibold text-slate-700">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/85 bg-white px-5 py-3.5 text-xs shadow-[0_1px_2px_rgba(15,23,42,0.02)]">
+        <span className="font-bold text-slate-700">
           Báo cáo phân tích chuyên sâu:
         </span>
         <div className="flex flex-wrap items-center gap-2">
           <Link href="/market/industries">
-            <Button variant="outline" size="sm">
+            <Button variant="outline" size="sm" className="rounded-full">
               Phân tích Ngành nghề
             </Button>
           </Link>
           <Link href="/market/skills">
-            <Button variant="outline" size="sm">
+            <Button variant="outline" size="sm" className="rounded-full">
               Xếp hạng Kỹ năng
             </Button>
           </Link>
           <Link href="/market/locations">
-            <Button variant="outline" size="sm">
+            <Button variant="outline" size="sm" className="rounded-full">
               Bản đồ Địa phương
             </Button>
           </Link>
           <Link href="/market/salary">
-            <Button variant="outline" size="sm">
+            <Button variant="outline" size="sm" className="rounded-full">
               Phân tích Mức lương (Salary Intelligence)
             </Button>
           </Link>
@@ -202,13 +207,13 @@ export default function MarketOverviewDashboardPage() {
 
       {/* 6 Mandatory Dashboard Filters */}
       <Card>
-        <CardContent className="p-4">
+        <CardContent className="p-4 sm:p-5">
           <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
             <select
               aria-label="Khoảng thời gian (Date Range)"
               value={dateRangeDays}
               onChange={(e) => setDateRangeDays(Number(e.target.value))}
-              className="flex h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
+              className="flex h-10 w-full rounded-xl border border-slate-200/95 bg-slate-50/80 px-3 text-xs font-medium text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
             >
               <option value={0}>Thời gian: Toàn bộ</option>
               <option value={7}>7 ngày gần nhất</option>
@@ -221,7 +226,7 @@ export default function MarketOverviewDashboardPage() {
               aria-label="Ngành nghề (Industry)"
               value={industry}
               onChange={(e) => setIndustry(e.target.value)}
-              className="flex h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
+              className="flex h-10 w-full rounded-xl border border-slate-200/95 bg-slate-50/80 px-3 text-xs font-medium text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
             >
               <option value="">Ngành: Tất cả ngành</option>
               {SEED_INDUSTRIES.map((ind) => (
@@ -235,7 +240,7 @@ export default function MarketOverviewDashboardPage() {
               aria-label="Nhóm công việc (Job Category)"
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              className="flex h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
+              className="flex h-10 w-full rounded-xl border border-slate-200/95 bg-slate-50/80 px-3 text-xs font-medium text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
             >
               <option value="">Nhóm nghề: Tất cả</option>
               {SEED_JOB_CATEGORIES.map((cat) => (
@@ -249,7 +254,7 @@ export default function MarketOverviewDashboardPage() {
               aria-label="Địa điểm (Location)"
               value={province}
               onChange={(e) => setProvince(e.target.value)}
-              className="flex h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
+              className="flex h-10 w-full rounded-xl border border-slate-200/95 bg-slate-50/80 px-3 text-xs font-medium text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
             >
               <option value="">Địa điểm: Tất cả</option>
               {VIETNAM_PROVINCES.slice(0, 6).map((p) => (
@@ -264,7 +269,7 @@ export default function MarketOverviewDashboardPage() {
               aria-label="Cấp bậc kinh nghiệm (Experience Level)"
               value={seniority}
               onChange={(e) => setSeniority(e.target.value)}
-              className="flex h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
+              className="flex h-10 w-full rounded-xl border border-slate-200/95 bg-slate-50/80 px-3 text-xs font-medium text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
             >
               <option value="">Cấp bậc: Tất cả</option>
               <option value="FRESHER">Fresher</option>
@@ -275,12 +280,12 @@ export default function MarketOverviewDashboardPage() {
               <option value="MANAGER">Manager</option>
             </select>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-2">
               <select
                 aria-label="Loại hình công việc (Employment Type)"
                 value={employmentType}
                 onChange={(e) => setEmploymentType(e.target.value)}
-                className="flex h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
+                className="flex h-10 w-full rounded-xl border border-slate-200/95 bg-slate-50/80 px-3 text-xs font-medium text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
               >
                 <option value="">Loại hình: Tất cả</option>
                 <option value="FULL_TIME">Full-time</option>
@@ -292,9 +297,9 @@ export default function MarketOverviewDashboardPage() {
                 type="button"
                 onClick={handleResetFilters}
                 title="Đặt lại bộ lọc"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200/95 bg-white text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
               >
-                <RotateCcw className="h-3.5 w-3.5" />
+                <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
