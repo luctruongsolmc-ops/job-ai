@@ -3,8 +3,12 @@ import {
   searchAndFilterJobs,
   JobSearchQuerySchema,
 } from '@/modules/jobs/job-service';
+import { ensureJobStoreHydratedFromCloud } from '@/modules/ingestion/cloud-job-store';
+
+export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
+  await ensureJobStoreHydratedFromCloud();
   const { searchParams } = request.nextUrl;
   const rawParams = Object.fromEntries(searchParams.entries());
 

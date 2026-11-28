@@ -1,10 +1,14 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getJobDetailById } from '@/modules/jobs/job-service';
+import { ensureJobStoreHydratedFromCloud } from '@/modules/ingestion/cloud-job-store';
+
+export const dynamic = 'force-dynamic';
 
 export async function GET(
   _request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  await ensureJobStoreHydratedFromCloud();
   const { id } = await context.params;
   const job = getJobDetailById(id);
 

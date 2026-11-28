@@ -35,13 +35,23 @@ export function RealtimePlatformSyncBar({
 }) {
   const [platforms, setPlatforms] = useState<PlatformSummaryItem[]>([]);
   const [syncing, setSyncing] = useState(false);
+  const [refreshIntervalMinutes, setRefreshIntervalMinutes] =
+    useState<number>(30);
   const [autoSyncEnabled, setAutoSyncEnabled] = useState(true);
-  const [vnwPageCount, setVnwPageCount] = useState<number>(10);
-  const [showClipperGuide, setShowClipperGuide] = useState(false);
-  const [copiedClipper, setCopiedClipper] = useState(false);
-  const [lastSyncReport, setLastSyncReport] =
-    useState<RealtimeMarketSyncReport | null>(null);
-  const [lastUpdatedText, setLastUpdatedText] = useState<string>('Vừa xong');
+  const [vnwPageCount] = useState<number>(4);
+  const [lastUpdatedText, setLastUpdatedText] = useState<string>('Đang tải...');
+
+  const formatTimestampVi = useCallback((isoStr?: string | null) => {
+    if (!isoStr) return 'Vừa xong';
+    const d = new Date(isoStr);
+    if (Number.isNaN(d.getTime())) return 'Vừa xong';
+    return d.toLocaleString('vi-VN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      day: '2-digit',
+      month: '2-digit',
+    });
+  }, []);
 
   const fetchStatus = useCallback(async () => {
     try {
@@ -49,15 +59,27 @@ export function RealtimePlatformSyncBar({
       const json = await res.json();
       if (json.success) {
         setPlatforms(json.data.platforms || []);
+        if (json.data.lastUpdatedAt) {
+          setLastUpdatedText(formatTimestampVi(json.data.lastUpdatedAt));
+        }
+        if (json.data.schedule) {
+          setRefreshIntervalMinutes(
+            Number(json.data.schedule.refreshIntervalMinutes) || 30
+          );
+          setAutoSyncEnabled(Boolean(json.data.schedule.autoRefreshEnabled));
+        }
+        return json.data;
       }
     } catch {
       // Ignore background status poll errors
     }
-  }, []);
+    return null;
+  }, [formatTimestampVi]);
 
   const triggerRealtimeSync = useCallback(
     async (
-      targetPlatform?: 'TOPCV' | 'VIETNAMWORKS' | 'YBOX' | 'JOBSGO' | 'UPZI'
+      targetPlatform?: 'TOPCV' | 'VIETNAMWORKS' | 'YBOX' | 'JOBSGO' | 'UPZI',
+      onlyIfDue: boolean = false
     ) => {
       setSyncing(true);
       try {
@@ -67,20 +89,16 @@ export function RealtimePlatformSyncBar({
           body: JSON.stringify({
             ...(targetPlatform ? { platforms: [targetPlatform] } : {}),
             vietnamWorksPages: vnwPageCount,
+            onlyIfDue,
           }),
         });
         const json = await res.json();
         if (json.success) {
-          setLastSyncReport(json.data);
-          setLastUpdatedText(
-            new Date().toLocaleTimeString('vi-VN', {
-              hour: '2-digit',
-              minute: '2-digit',
-              second: '2-digit',
-            })
-          );
+          if (json.data?.syncedAt) {
+            setLastUpdatedText(formatTimestampVi(json.data.syncedAt));
+          }
           await fetchStatus();
-          if (onSyncCompleted) {
+          if (!json.skipped && onSyncCompleted) {
             onSyncCompleted();
           }
         }
@@ -88,34 +106,32 @@ export function RealtimePlatformSyncBar({
         setSyncing(false);
       }
     },
-    [fetchStatus, onSyncCompleted, vnwPageCount]
+    [fetchStatus, formatTimestampVi, onSyncCompleted, vnwPageCount]
   );
 
-  // Initial sync on first load if database has fewer than 40 platform jobs
+  // On mount: hydrate persistent cloud counts first; ONLY crawl if DB is empty OR scheduled refresh interval is due
   useEffect(() => {
     async function init() {
-      const res = await fetch('/api/jobs/realtime-sync');
-      const json = await res.json();
-      if (json.success) {
-        const list: PlatformSummaryItem[] = json.data.platforms || [];
-        setPlatforms(list);
-        const totalSynced = list.reduce((acc, p) => acc + p.activeJobCount, 0);
-        if (totalSynced < 30) {
-          await triggerRealtimeSync();
-        }
+      const statusData = await fetchStatus();
+      if (!statusData) return;
+      const totalPersisted = Number(statusData.totalJobsInDatabase) || 0;
+      const isDue = Boolean(statusData.schedule?.isDueForRefresh);
+      if (totalPersisted === 0 || isDue) {
+        await triggerRealtimeSync(undefined, totalPersisted > 0);
       }
     }
     init();
-  }, [triggerRealtimeSync]);
+  }, [fetchStatus, triggerRealtimeSync]);
 
-  // Automatic real-time polling interval when Auto-Sync is enabled (every 45 seconds)
+  // Scheduled background auto-refresh based on configured refreshIntervalMinutes
   useEffect(() => {
     if (!autoSyncEnabled) return;
+    const intervalMs = Math.max(5, refreshIntervalMinutes) * 60_000;
     const interval = setInterval(() => {
-      triggerRealtimeSync();
-    }, 45_000);
+      triggerRealtimeSync(undefined, true);
+    }, intervalMs);
     return () => clearInterval(interval);
-  }, [autoSyncEnabled, triggerRealtimeSync]);
+  }, [autoSyncEnabled, refreshIntervalMinutes, triggerRealtimeSync]);
 
   return (
     <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_2px_10px_-3px_rgba(15,23,42,0.03)]">
@@ -130,6 +146,16 @@ export function RealtimePlatformSyncBar({
             <span className="flex items-center gap-1 text-[11px] text-slate-500">
               <Clock className="h-3 w-3 text-blue-600" />
               Đồng bộ gần nhất: <strong>{lastUpdatedText}</strong>
+              {autoSyncEnabled && (
+                <span className="ml-1 text-slate-400">
+                  • Tự cập nhật mỗi {refreshIntervalMinutes} phút
+                </span>
+              )}
+              {syncing && (
+                <span className="ml-1 font-semibold text-blue-600">
+                  (Đang cập nhật tin mới...)
+                </span>
+              )}
             </span>
           </div>
 

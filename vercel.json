@@ -4,8 +4,13 @@
   "regions": ["sin1"],
   "functions": {
     "src/app/api/**/*.ts": {
-      "maxDuration": 30,
-      "includeFiles": ".data/jobintel-store.json"
+      "maxDuration": 30
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/jobs/realtime-sync?cron=1",
+      "schedule": "0 */2 * * *"
+    }
+  ]
 }

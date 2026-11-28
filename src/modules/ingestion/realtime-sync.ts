@@ -20,7 +20,12 @@ import {
   loadJobDatabaseState,
   runIngestionPipelineOnRows,
   saveJobDatabaseState,
+  type EnrichedJobPosting,
 } from '@/modules/ingestion/pipeline';
+import {
+  ensureJobStoreHydratedFromCloud,
+  persistJobsToSupabaseCloud,
+} from '@/modules/ingestion/cloud-job-store';
 import type { RawJobImportRow } from '@/modules/ingestion/csv-parser';
 
 export interface PlatformSyncStatus {
@@ -1142,7 +1147,12 @@ export async function syncRealtimePlatformFeeds(params?: {
     : ['TOPCV', 'VIETNAMWORKS', 'YBOX', 'JOBSGO', 'UPZI'];
 
   const syncedAt = new Date().toISOString();
-  let currentState = loadJobDatabaseState();
+  // Always hydrate from persistent Supabase Cloud first so incremental sync NEVER resets existing data to 0
+  let currentState =
+    params?.probeNetwork === false
+      ? loadJobDatabaseState()
+      : await ensureJobStoreHydratedFromCloud();
+  const newlyInsertedBatch: EnrichedJobPosting[] = [];
   let totalNewInserted = 0;
   let totalDuplicates = 0;
   const platformReports: PlatformSyncStatus[] = [];
@@ -1288,6 +1298,9 @@ export async function syncRealtimePlatformFeeds(params?: {
     currentState = updatedState;
     totalNewInserted += summary.batch.inserted_rows;
     totalDuplicates += summary.batch.duplicate_rows;
+    if (summary.insertedJobs.length > 0) {
+      newlyInsertedBatch.push(...summary.insertedJobs);
+    }
 
     const totalFromPlatform = currentState.jobs.filter(
       (j) =>
@@ -1312,6 +1325,20 @@ export async function syncRealtimePlatformFeeds(params?: {
   }
 
   saveJobDatabaseState(currentState);
+
+  // Persist newly crawled jobs (or initial seed batch) permanently to Supabase PostgreSQL Cloud
+  if (params?.probeNetwork !== false) {
+    const jobsToPersist =
+      newlyInsertedBatch.length > 0
+        ? newlyInsertedBatch
+        : currentState.jobs.slice(0, 100);
+    await persistJobsToSupabaseCloud(jobsToPersist, {
+      syncedAt,
+      newJobsInserted: totalNewInserted,
+      duplicatesSkipped: totalDuplicates,
+      totalJobsInDatabase: currentState.jobs.length,
+    });
+  }
 
   return {
     syncedAt,

@@ -21,6 +21,7 @@ import {
 import { DataIngestionManager } from '@/components/ingestion/data-ingestion-manager';
 import { PlatformConnectorHub } from '@/components/ingestion/platform-connector-hub';
 import { UserPreferencesPanel } from '@/components/settings/user-preferences-panel';
+import { AutoRefreshScheduleCard } from '@/components/settings/auto-refresh-schedule-card';
 
 export const dynamic = 'force-dynamic';
 
@@ -97,6 +98,9 @@ export default async function SettingsPage() {
             </div>
             <Badge variant="emerald">Full System Access</Badge>
           </div>
+
+          {/* Persistent Supabase Cloud Storage & Scheduled Auto-Refresh Config */}
+          <AutoRefreshScheduleCard />
 
           {/* Multi-Platform Recruitment Connector Hub (TopCV, VietnamWorks, YBOX, JobsGO, Upzi) */}
           <PlatformConnectorHub />

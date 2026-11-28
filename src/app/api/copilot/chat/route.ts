@@ -4,9 +4,11 @@ import {
   generateCopilotResponse,
 } from '@/modules/ai/copilot-service';
 import { checkSlidingWindowRateLimit } from '@/lib/security/rate-limiter';
+import { ensureJobStoreHydratedFromCloud } from '@/modules/ingestion/cloud-job-store';
 
 export async function POST(request: NextRequest) {
   try {
+    await ensureJobStoreHydratedFromCloud();
     const clientIp =
       request.headers.get('x-forwarded-for') ?? 'local-copilot-user';
     const rateCheck = checkSlidingWindowRateLimit({

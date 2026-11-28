@@ -6,6 +6,10 @@ import {
   runIngestionPipelineOnRows,
   saveJobDatabaseState,
 } from '@/modules/ingestion/pipeline';
+import {
+  ensureJobStoreHydratedFromCloud,
+  persistJobsToSupabaseCloud,
+} from '@/modules/ingestion/cloud-job-store';
 import { VIETNAM_SAMPLE_JOB_SEED } from '@/modules/ingestion/seed-data';
 import {
   verifySameOriginCsrf,
@@ -24,7 +28,7 @@ const ImportRequestSchema = z.object({
 });
 
 export async function GET() {
-  const state = loadJobDatabaseState();
+  const state = await ensureJobStoreHydratedFromCloud();
   const sampleCount = state.jobs.filter((j) => j.data_tier === 'SAMPLE').length;
   const realCount = state.jobs.filter((j) => j.data_tier !== 'SAMPLE').length;
   const disclosedSalaryCount = state.jobs.filter(
@@ -127,6 +131,13 @@ export async function POST(request: NextRequest) {
       sourceName: parsed.data.sourceName,
       fileName: parsed.data.fileName,
     });
+
+    if (summary.insertedJobs.length > 0) {
+      await persistJobsToSupabaseCloud(summary.insertedJobs, {
+        source: parsed.data.sourceName,
+        inserted: summary.insertedJobs.length,
+      });
+    }
 
     return NextResponse.json({
       success: true,
