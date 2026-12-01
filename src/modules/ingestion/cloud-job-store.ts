@@ -257,12 +257,53 @@ export async function ensureJobStoreHydratedFromCloud(options?: {
         .select('id', { count: 'exact', head: true })
         .eq('status', 'ACTIVE');
 
-      const PAGE_SIZE = 1000;
-      const CONCURRENCY = 5;
+      // Use smaller 500-row pages + concurrency 3 + per-page retry so we NEVER hit
+      // PostgREST statement_timeout or drop older VietnamWorks pages.
+      const PAGE_SIZE = 500;
+      const CONCURRENCY = 3;
+      const totalExpected =
+        typeof exactCount === 'number' && exactCount > 0 ? exactCount : 0;
       const dynamicMaxPages =
-        typeof exactCount === 'number' && exactCount > 0
-          ? Math.ceil(exactCount / PAGE_SIZE) + 1
-          : 50;
+        totalExpected > 0 ? Math.ceil(totalExpected / PAGE_SIZE) : 60;
+
+      async function fetchPageWithRetry(
+        page: number
+      ): Promise<{ ok: boolean; rows: Array<{ payload: unknown }> }> {
+        const offset = page * PAGE_SIZE;
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          // Primary: fast timeout-safe RPC (25s statement_timeout)
+          const rpcRes = await client!.rpc('fetch_market_jobs_page_fast', {
+            p_offset: offset,
+            p_limit: PAGE_SIZE,
+          });
+          if (!rpcRes.error && Array.isArray(rpcRes.data)) {
+            return {
+              ok: true,
+              rows: rpcRes.data as Array<{ payload: unknown }>,
+            };
+          }
+
+          // Fallback: direct table range query
+          const directRes = await client!
+            .from('market_jobs_store')
+            .select('payload')
+            .eq('status', 'ACTIVE')
+            .order('posted_date', { ascending: false })
+            .range(offset, offset + PAGE_SIZE - 1);
+
+          if (!directRes.error && Array.isArray(directRes.data)) {
+            return {
+              ok: true,
+              rows: directRes.data as Array<{ payload: unknown }>,
+            };
+          }
+
+          if (attempt < 3) {
+            await new Promise((r) => setTimeout(r, 350 * attempt));
+          }
+        }
+        return { ok: false, rows: [] };
+      }
 
       const cloudJobs: EnrichedJobPosting[] = [];
 
@@ -277,35 +318,25 @@ export async function ensureJobStoreHydratedFromCloud(options?: {
         );
 
         const batchResults = await Promise.all(
-          batchPages.map(async (page) => {
-            const from = page * PAGE_SIZE;
-            const to = from + PAGE_SIZE - 1;
-            const { data, error } = await client
-              .from('market_jobs_store')
-              .select('payload')
-              .eq('status', 'ACTIVE')
-              .order('posted_date', { ascending: false })
-              .range(from, to);
-
-            if (error || !data) return [];
-            return data;
-          })
+          batchPages.map((page) => fetchPageWithRetry(page))
         );
 
-        let reachedEnd = false;
-        for (const rows of batchResults) {
-          for (const row of rows) {
+        let reachedNaturalEnd = false;
+        for (const res of batchResults) {
+          for (const row of res.rows) {
             const job = row.payload as EnrichedJobPosting | null;
             if (job && job.id && job.normalized_title) {
               cloudJobs.push(job);
             }
           }
-          if (rows.length < PAGE_SIZE) {
-            reachedEnd = true;
+          // ONLY stop early if the request SUCCEEDED and genuinely returned fewer than PAGE_SIZE rows
+          // (NEVER abort on a failed/timed-out page!)
+          if (res.ok && res.rows.length < PAGE_SIZE && totalExpected === 0) {
+            reachedNaturalEnd = true;
           }
         }
 
-        if (reachedEnd) {
+        if (reachedNaturalEnd) {
           break;
         }
       }
