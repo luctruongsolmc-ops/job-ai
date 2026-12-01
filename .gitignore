@@ -25,6 +25,7 @@ build/
 *.db
 
 # Logs & OS files
+.firecrawl/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*

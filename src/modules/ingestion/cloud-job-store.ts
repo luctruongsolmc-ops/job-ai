@@ -127,7 +127,7 @@ export async function persistJobsToSupabaseCloud(
 
   let persistedCount = 0;
   let totalInCloud = 0;
-  const CHUNK_SIZE = 150;
+  const CHUNK_SIZE = 250;
 
   for (let i = 0; i < jobs.length; i += CHUNK_SIZE) {
     const chunk = jobs.slice(i, i + CHUNK_SIZE);
@@ -158,6 +158,7 @@ export async function persistJobsToSupabaseCloud(
 /**
  * Hydrates the in-memory / local store from Supabase PostgreSQL (`public.market_jobs_store`)
  * whenever a Vercel Serverless instance cold-starts or cache is older than 60s.
+ * Expanded capacity: up to 50,000+ active jobs using concurrent paginated reads.
  * Merges cloud jobs with any local jobs by `dedup_signature` — NEVER resets data to 0!
  */
 export async function ensureJobStoreHydratedFromCloud(options?: {
@@ -186,41 +187,56 @@ export async function ensureJobStoreHydratedFromCloud(options?: {
 
   activeHydrationPromise = (async () => {
     try {
-      // Paginated read of active jobs from Supabase PostgreSQL (1,000 rows per page, up to 15,000 jobs)
+      // Expanded paginated read of active jobs from Supabase PostgreSQL (1,000 rows/page, up to 50,000 jobs)
       const cloudJobs: EnrichedJobPosting[] = [];
       const PAGE_SIZE = 1000;
-      const MAX_PAGES = 15;
+      const MAX_PAGES = 50;
+      const CONCURRENCY = 5;
 
-      for (let page = 0; page < MAX_PAGES; page++) {
-        const from = page * PAGE_SIZE;
-        const to = from + PAGE_SIZE - 1;
-        const { data, error } = await client
-          .from('market_jobs_store')
-          .select('payload')
-          .eq('status', 'ACTIVE')
-          .order('posted_date', { ascending: false })
-          .range(from, to);
+      for (let startPage = 0; startPage < MAX_PAGES; startPage += CONCURRENCY) {
+        const batchPages = Array.from(
+          { length: Math.min(CONCURRENCY, MAX_PAGES - startPage) },
+          (_, idx) => startPage + idx
+        );
 
-        if (error || !data || data.length === 0) {
-          break;
-        }
+        const batchResults = await Promise.all(
+          batchPages.map(async (page) => {
+            const from = page * PAGE_SIZE;
+            const to = from + PAGE_SIZE - 1;
+            const { data, error } = await client
+              .from('market_jobs_store')
+              .select('payload')
+              .eq('status', 'ACTIVE')
+              .order('posted_date', { ascending: false })
+              .range(from, to);
 
-        for (const row of data) {
-          const job = row.payload as EnrichedJobPosting | null;
-          if (job && job.id && job.normalized_title) {
-            cloudJobs.push(job);
+            if (error || !data) return [];
+            return data;
+          })
+        );
+
+        let reachedEnd = false;
+        for (const rows of batchResults) {
+          for (const row of rows) {
+            const job = row.payload as EnrichedJobPosting | null;
+            if (job && job.id && job.normalized_title) {
+              cloudJobs.push(job);
+            }
+          }
+          if (rows.length < PAGE_SIZE) {
+            reachedEnd = true;
           }
         }
 
-        if (data.length < PAGE_SIZE) {
+        if (reachedEnd) {
           break;
         }
       }
 
       if (cloudJobs.length === 0) {
-        // Cloud table is empty (first-time bootstrap): if local disk has jobs, backfill them to cloud!
+        // Cloud table is empty (first-time bootstrap): if local disk has jobs, backfill all of them to cloud!
         if (localState.jobs.length > 0) {
-          await persistJobsToSupabaseCloud(localState.jobs.slice(0, 1500), {
+          await persistJobsToSupabaseCloud(localState.jobs, {
             reason: 'INITIAL_CLOUD_BACKFILL',
           });
         }
