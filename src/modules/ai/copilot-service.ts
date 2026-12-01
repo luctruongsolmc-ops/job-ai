@@ -534,7 +534,7 @@ export async function generateCopilotResponse(
     workMode: questionAnalysis.detectedWorkMode || '',
     skill: primarySkillSlug,
     salaryMinMillion: questionAnalysis.salaryMinMillion || 0,
-    limit: 50,
+    limit: 24,
   }).items;
 
   // Progressive relaxation if strict multi-filter yields 0 results
@@ -542,12 +542,12 @@ export async function generateCopilotResponse(
     candidateJobs = searchAndFilterJobs({
       q: primaryRoleKeyword,
       skill: primarySkillSlug,
-      limit: 50,
+      limit: 24,
     }).items;
   }
 
   if (candidateJobs.length === 0) {
-    candidateJobs = searchAndFilterJobs({ limit: 45 }).items;
+    candidateJobs = searchAndFilterJobs({ limit: 24 }).items;
   }
 
   if (req.targetJobId) {

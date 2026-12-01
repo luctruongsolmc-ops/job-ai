@@ -70,6 +70,7 @@ const EMPLOYMENT_OPTIONS = [
 ];
 
 export default function JobExplorerPage() {
+  const [searchInput, setSearchInput] = useState('');
   const [q, setQ] = useState('');
   const [industry, setIndustry] = useState('');
   const [province, setProvince] = useState('');
@@ -94,70 +95,106 @@ export default function JobExplorerPage() {
     facets: JobSearchResultEnvelope['facets'];
     dataFreshness: string;
   } | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
 
-  const fetchJobs = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams();
-      if (q.trim()) params.set('q', q.trim());
-      if (industry) params.set('industry', industry);
-      if (province) params.set('province', province);
-      if (seniority) params.set('seniority', seniority);
-      if (workMode) params.set('workMode', workMode);
-      if (employmentType) params.set('employmentType', employmentType);
-      if (skill) params.set('skill', skill);
-      if (sourceCode) params.set('sourceCode', sourceCode);
-      if (salaryMinMillion > 0)
-        params.set('salaryMinMillion', String(salaryMinMillion));
-      if (postedWithinDays > 0)
-        params.set('postedWithinDays', String(postedWithinDays));
-      params.set('dataTierFilter', dataTierFilter);
-      params.set('sortBy', sortBy);
-      params.set('page', String(page));
-      params.set('limit', '9');
-
-      const res = await fetch(`/api/jobs?${params.toString()}`);
-      const json = await res.json();
-      if (!json.success) {
-        setError(json.error?.message || 'Không thể tải danh sách việc làm.');
-        return;
+  // Sync `?q=` from Topbar quick search on mount
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const urlQ = new URLSearchParams(window.location.search).get('q');
+      if (urlQ) {
+        setSearchInput(urlQ);
+        setQ(urlQ);
       }
-      setItems(json.data);
-      setMeta(json.meta);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Lỗi kết nối khi truy vấn danh sách việc làm.'
-      );
-    } finally {
-      setLoading(false);
     }
-  }, [
-    q,
-    industry,
-    province,
-    seniority,
-    workMode,
-    employmentType,
-    skill,
-    sourceCode,
-    salaryMinMillion,
-    postedWithinDays,
-    dataTierFilter,
-    sortBy,
-    page,
-  ]);
+  }, []);
+
+  // Debounce search typing by 260ms so typing stays 60fps without spamming API
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setQ((prev) => {
+        if (prev !== searchInput) {
+          setPage(1);
+        }
+        return searchInput;
+      });
+    }, 260);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  const fetchJobs = useCallback(
+    async (signal?: AbortSignal) => {
+      setRefreshing(true);
+      setError(null);
+      try {
+        const params = new URLSearchParams();
+        if (q.trim()) params.set('q', q.trim());
+        if (industry) params.set('industry', industry);
+        if (province) params.set('province', province);
+        if (seniority) params.set('seniority', seniority);
+        if (workMode) params.set('workMode', workMode);
+        if (employmentType) params.set('employmentType', employmentType);
+        if (skill) params.set('skill', skill);
+        if (sourceCode) params.set('sourceCode', sourceCode);
+        if (salaryMinMillion > 0)
+          params.set('salaryMinMillion', String(salaryMinMillion));
+        if (postedWithinDays > 0)
+          params.set('postedWithinDays', String(postedWithinDays));
+        params.set('dataTierFilter', dataTierFilter);
+        params.set('sortBy', sortBy);
+        params.set('page', String(page));
+        params.set('limit', '9');
+
+        const res = await fetch(`/api/jobs?${params.toString()}`, { signal });
+        const json = await res.json();
+        if (signal?.aborted) return;
+        if (!json.success) {
+          setError(json.error?.message || 'Không thể tải danh sách việc làm.');
+          return;
+        }
+        setItems(json.data);
+        setMeta(json.meta);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Lỗi kết nối khi truy vấn danh sách việc làm.'
+        );
+      } finally {
+        if (!signal?.aborted) {
+          setInitialLoading(false);
+          setRefreshing(false);
+        }
+      }
+    },
+    [
+      q,
+      industry,
+      province,
+      seniority,
+      workMode,
+      employmentType,
+      skill,
+      sourceCode,
+      salaryMinMillion,
+      postedWithinDays,
+      dataTierFilter,
+      sortBy,
+      page,
+    ]
+  );
 
   useEffect(() => {
-    fetchJobs();
+    const controller = new AbortController();
+    void fetchJobs(controller.signal);
+    return () => controller.abort();
   }, [fetchJobs]);
 
   function handleResetFilters() {
+    setSearchInput('');
     setQ('');
     setIndustry('');
     setProvince('');
@@ -174,18 +211,36 @@ export default function JobExplorerPage() {
   }
 
   async function handleToggleSave(job: JobWithUserContext) {
+    const nextSaved = !job.is_saved;
     setSavingId(job.id);
+    // Optimistic 0ms UI update — no full list refetch freeze!
+    setItems((prev) =>
+      prev.map((item) =>
+        item.id === job.id ? { ...item, is_saved: nextSaved } : item
+      )
+    );
     try {
-      if (job.is_saved) {
-        await fetch(`/api/jobs/${job.id}/save`, { method: 'DELETE' });
-      } else {
-        await fetch(`/api/jobs/${job.id}/save`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ applicationStatus: 'SAVED' }),
-        });
+      const res = nextSaved
+        ? await fetch(`/api/jobs/${job.id}/save`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ applicationStatus: 'SAVED' }),
+          })
+        : await fetch(`/api/jobs/${job.id}/save`, { method: 'DELETE' });
+      if (!res.ok) {
+        // Revert if unauthorized or failed
+        setItems((prev) =>
+          prev.map((item) =>
+            item.id === job.id ? { ...item, is_saved: job.is_saved } : item
+          )
+        );
       }
-      await fetchJobs();
+    } catch {
+      setItems((prev) =>
+        prev.map((item) =>
+          item.id === job.id ? { ...item, is_saved: job.is_saved } : item
+        )
+      );
     } finally {
       setSavingId(null);
     }
@@ -234,11 +289,8 @@ export default function JobExplorerPage() {
               <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
               <Input
                 placeholder="Tìm theo chức danh (VD: Data Analyst), công ty, hoặc kỹ năng (React, SQL, VAS)..."
-                value={q}
-                onChange={(e) => {
-                  setQ(e.target.value);
-                  setPage(1);
-                }}
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
                 className="pl-10"
               />
             </div>
@@ -408,12 +460,17 @@ export default function JobExplorerPage() {
 
       {/* Results Summary Bar */}
       <div className="flex items-center justify-between text-xs text-slate-600">
-        <span>
-          Tìm thấy{' '}
-          <strong className="tabular-metric font-bold text-slate-900">
-            {meta?.pagination.total ?? 0}
-          </strong>{' '}
-          tin tuyển dụng phù hợp
+        <span className="flex items-center gap-2">
+          <span>
+            Tìm thấy{' '}
+            <strong className="tabular-metric font-bold text-slate-900">
+              {(meta?.pagination.total ?? 0).toLocaleString('vi-VN')}
+            </strong>{' '}
+            tin tuyển dụng phù hợp
+          </span>
+          {refreshing && !initialLoading && (
+            <span className="font-medium text-blue-600">• Đang lọc...</span>
+          )}
         </span>
         <Link
           href="/saved-jobs"
@@ -425,7 +482,7 @@ export default function JobExplorerPage() {
       </div>
 
       {/* Loading / Error / Empty / Job Cards Grid */}
-      {loading ? (
+      {initialLoading ? (
         <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 6 }).map((_, i) => (
             <Card key={i} className="p-5 space-y-4">
@@ -445,7 +502,7 @@ export default function JobExplorerPage() {
           ))}
         </div>
       ) : error ? (
-        <ErrorState message={error} onRetry={fetchJobs} />
+        <ErrorState message={error} onRetry={() => void fetchJobs()} />
       ) : items.length === 0 ? (
         <EmptyState
           title="Không tìm thấy tin tuyển dụng phù hợp"
@@ -454,7 +511,11 @@ export default function JobExplorerPage() {
           onAction={handleResetFilters}
         />
       ) : (
-        <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+        <div
+          className={`grid gap-5 transition-opacity duration-150 md:grid-cols-2 lg:grid-cols-3 ${
+            refreshing ? 'opacity-65' : 'opacity-100'
+          }`}
+        >
           {items.map((job) => (
             <Card
               key={job.id}

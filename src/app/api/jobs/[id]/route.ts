@@ -1,6 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getJobDetailById } from '@/modules/jobs/job-service';
-import { ensureJobStoreHydratedFromCloud } from '@/modules/ingestion/cloud-job-store';
+import {
+  ensureJobStoreHydratedFromCloud,
+  fetchFullJobFromCloudById,
+} from '@/modules/ingestion/cloud-job-store';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,7 +13,9 @@ export async function GET(
 ) {
   await ensureJobStoreHydratedFromCloud();
   const { id } = await context.params;
-  const job = getJobDetailById(id);
+  const localJob = getJobDetailById(id);
+  const cloudFull = await fetchFullJobFromCloudById(id);
+  const job = cloudFull && localJob ? { ...localJob, ...cloudFull } : localJob;
 
   if (!job) {
     return NextResponse.json(

@@ -218,6 +218,11 @@ export function getMidpointSalaryMillionVnd(
   return Number((vnd / 1_000_000).toFixed(1));
 }
 
+const marketAnalyticsCache = new Map<
+  string,
+  { stateSignature: string; createdAtMs: number; result: MarketOverviewAnalytics }
+>();
+
 export function computeMarketAnalytics(
   rawFilter: Partial<MarketFilterInput> = {},
   customJobs?: EnrichedJobPosting[]
@@ -227,6 +232,22 @@ export function computeMarketAnalytics(
   const minSalarySampleSize = config.minSalarySampleSize || 5;
 
   const dbState = loadJobDatabaseState();
+  const stateSignature = `${dbState.jobs.length}|${dbState.lastUpdatedAt}|${minSalarySampleSize}`;
+  const filterCacheKey = !customJobs
+    ? `${filter.dateRangeDays}|${filter.industry}|${filter.category}|${filter.province}|${filter.seniority}|${filter.employmentType}|${filter.sourceCode}|${filter.dataTierFilter}`
+    : null;
+
+  if (filterCacheKey) {
+    const hit = marketAnalyticsCache.get(filterCacheKey);
+    if (
+      hit &&
+      hit.stateSignature === stateSignature &&
+      Date.now() - hit.createdAtMs < 60_000
+    ) {
+      return hit.result;
+    }
+  }
+
   const sourceJobs = customJobs ?? dbState.jobs;
   const jobs = filterJobsForMarket(sourceJobs, filter);
 
@@ -513,7 +534,7 @@ export function computeMarketAnalytics(
       ? 'REAL_DOMINANT'
       : 'SAMPLE_DOMINANT';
 
-  return {
+  const result: MarketOverviewAnalytics = {
     filtersApplied: filter,
     dataFreshness: {
       lastUpdatedAt: dbState.lastUpdatedAt,
@@ -545,4 +566,17 @@ export function computeMarketAnalytics(
       experienceLevelDistribution,
     },
   };
+
+  if (filterCacheKey) {
+    if (marketAnalyticsCache.size >= 40) {
+      marketAnalyticsCache.clear();
+    }
+    marketAnalyticsCache.set(filterCacheKey, {
+      stateSignature,
+      createdAtMs: Date.now(),
+      result,
+    });
+  }
+
+  return result;
 }

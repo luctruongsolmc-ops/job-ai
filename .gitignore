@@ -18,8 +18,8 @@ build/
 *.key
 
 # Persistent local user data & PII stores (Never commit user CVs or profiles)
-.data/
-!.data/jobintel-store.json
+.data/*
+!.data/jobintel-store.json.gz
 *.sqlite
 *.sqlite3
 *.db

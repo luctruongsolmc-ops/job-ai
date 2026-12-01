@@ -26,9 +26,26 @@ export async function updateSessionAndGuardRoutes(request: NextRequest) {
   });
 
   const pathname = request.nextUrl.pathname;
+
+  // Fast path 1: Skip redundant Supabase Auth network roundtrip on `/api/*` routes
+  // (API route handlers enforce their own auth/CSRF/rate-limit guards directly)
+  if (pathname.startsWith('/api/')) {
+    return applySecurityHeaders(supabaseResponse);
+  }
+
   const isProtectedRoute = PROTECTED_PATH_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
+  const isAuthPage = pathname === '/login' || pathname === '/register';
+
+  // Fast path 2: On public browsing routes (`/`, `/dashboard`, `/jobs`, `/market/*`),
+  // if no Supabase session cookie exists, return immediately in 0ms instead of calling Supabase Auth API
+  const hasSupabaseCookie = request.cookies
+    .getAll()
+    .some((c) => c.name.startsWith('sb-'));
+  if (!isProtectedRoute && !isAuthPage && !hasSupabaseCookie) {
+    return applySecurityHeaders(supabaseResponse);
+  }
 
   const env = getPublicEnv();
   if (!env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {

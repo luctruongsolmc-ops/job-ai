@@ -149,8 +149,12 @@ const ANALYSES_FILE = path.join(DATA_DIR, 'jobintel-jd-analyses.json');
 const TMP_DATA_DIR = path.join(os.tmpdir(), 'jobintel-data');
 const TMP_ANALYSES_FILE = path.join(TMP_DATA_DIR, 'jobintel-jd-analyses.json');
 let inMemoryAnalyses: StoredJobAnalysisRecord[] | null = null;
+let pendingAnalysesFlushTimer: ReturnType<typeof setTimeout> | null = null;
 
 export function loadJobAnalysesStore(): StoredJobAnalysisRecord[] {
+  if (inMemoryAnalyses !== null) {
+    return inMemoryAnalyses;
+  }
   for (const candidateFile of [TMP_ANALYSES_FILE, ANALYSES_FILE]) {
     try {
       if (fs.existsSync(candidateFile)) {
@@ -165,24 +169,49 @@ export function loadJobAnalysesStore(): StoredJobAnalysisRecord[] {
       // try next
     }
   }
-  return inMemoryAnalyses ?? [];
+  inMemoryAnalyses = [];
+  return inMemoryAnalyses;
 }
 
 export function saveJobAnalysesStore(records: StoredJobAnalysisRecord[]): void {
-  inMemoryAnalyses = records;
-  const serialized = JSON.stringify(records, null, 2);
-  for (const target of [
-    { dir: DATA_DIR, file: ANALYSES_FILE },
-    { dir: TMP_DATA_DIR, file: TMP_ANALYSES_FILE },
-  ]) {
-    try {
-      if (!fs.existsSync(target.dir)) {
-        fs.mkdirSync(target.dir, { recursive: true });
+  // Cap cache to 500 most recent JD analyses to keep memory and disk lean
+  const bounded = records.length > 500 ? records.slice(0, 500) : records;
+  inMemoryAnalyses = bounded;
+
+  if (!pendingAnalysesFlushTimer) {
+    pendingAnalysesFlushTimer = setTimeout(() => {
+      pendingAnalysesFlushTimer = null;
+      const snapshot = inMemoryAnalyses;
+      if (!snapshot) return;
+      const serialized = JSON.stringify(snapshot);
+      for (const target of [
+        { dir: DATA_DIR, file: ANALYSES_FILE },
+        { dir: TMP_DATA_DIR, file: TMP_ANALYSES_FILE },
+      ]) {
+        try {
+          if (!fs.existsSync(target.dir)) {
+            fs.mkdirSync(target.dir, { recursive: true });
+          }
+          const tmp = `${target.file}.${process.pid}.${Date.now()}.tmp`;
+          fs.writeFileSync(tmp, serialized, 'utf-8');
+          try {
+            fs.renameSync(tmp, target.file);
+          } catch {
+            fs.copyFileSync(tmp, target.file);
+            try {
+              fs.unlinkSync(tmp);
+            } catch {
+              // ignore
+            }
+          }
+          return;
+        } catch {
+          // Fallback to /tmp in read-only runtimes
+        }
       }
-      fs.writeFileSync(target.file, serialized, 'utf-8');
-      return;
-    } catch {
-      // Fallback to /tmp in read-only runtimes
+    }, 1000);
+    if (typeof pendingAnalysesFlushTimer.unref === 'function') {
+      pendingAnalysesFlushTimer.unref();
     }
   }
 }

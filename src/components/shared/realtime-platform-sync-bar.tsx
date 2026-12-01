@@ -24,6 +24,16 @@ interface PlatformSummaryItem {
   activeJobCount: number;
 }
 
+// Client-side memory cache so navigating between /dashboard and /jobs renders in 0ms without flicker
+let cachedBarSnapshot: {
+  fetchedAtMs: number;
+  platforms: PlatformSummaryItem[];
+  lastUpdatedText: string;
+  vnwIntervalMinutes: number;
+  firecrawlIntervalMinutes: number;
+  autoSyncEnabled: boolean;
+} | null = null;
+
 export function RealtimePlatformSyncBar({
   onSyncCompleted,
   selectedSourceFilter,
@@ -33,14 +43,22 @@ export function RealtimePlatformSyncBar({
   selectedSourceFilter?: string;
   onSelectSourceFilter?: (sourceCode: string) => void;
 }) {
-  const [platforms, setPlatforms] = useState<PlatformSummaryItem[]>([]);
+  const [platforms, setPlatforms] = useState<PlatformSummaryItem[]>(
+    () => cachedBarSnapshot?.platforms ?? []
+  );
   const [syncing, setSyncing] = useState(false);
-  const [vnwIntervalMinutes, setVnwIntervalMinutes] = useState<number>(5);
+  const [vnwIntervalMinutes, setVnwIntervalMinutes] = useState<number>(
+    () => cachedBarSnapshot?.vnwIntervalMinutes ?? 5
+  );
   const [firecrawlIntervalMinutes, setFirecrawlIntervalMinutes] =
-    useState<number>(180);
-  const [autoSyncEnabled, setAutoSyncEnabled] = useState(true);
+    useState<number>(() => cachedBarSnapshot?.firecrawlIntervalMinutes ?? 180);
+  const [autoSyncEnabled, setAutoSyncEnabled] = useState<boolean>(
+    () => cachedBarSnapshot?.autoSyncEnabled ?? true
+  );
   const [vnwPageCount] = useState<number>(2);
-  const [lastUpdatedText, setLastUpdatedText] = useState<string>('Đang tải...');
+  const [lastUpdatedText, setLastUpdatedText] = useState<string>(
+    () => cachedBarSnapshot?.lastUpdatedText ?? 'Đang tải...'
+  );
 
   const formatTimestampVi = useCallback((isoStr?: string | null) => {
     if (!isoStr) return 'Vừa xong';
@@ -59,19 +77,32 @@ export function RealtimePlatformSyncBar({
       const res = await fetch('/api/jobs/realtime-sync');
       const json = await res.json();
       if (json.success) {
-        setPlatforms(json.data.platforms || []);
-        if (json.data.lastUpdatedAt) {
-          setLastUpdatedText(formatTimestampVi(json.data.lastUpdatedAt));
-        }
-        if (json.data.schedule) {
-          setVnwIntervalMinutes(
-            Number(json.data.schedule.vnwIntervalMinutes) || 5
-          );
-          setFirecrawlIntervalMinutes(
-            Number(json.data.schedule.firecrawlIntervalMinutes) || 180
-          );
-          setAutoSyncEnabled(Boolean(json.data.schedule.autoRefreshEnabled));
-        }
+        const nextPlatforms = json.data.platforms || [];
+        const nextUpdatedText = json.data.lastUpdatedAt
+          ? formatTimestampVi(json.data.lastUpdatedAt)
+          : 'Vừa xong';
+        const nextVnwMin =
+          Number(json.data.schedule?.vnwIntervalMinutes) || 5;
+        const nextFcMin =
+          Number(json.data.schedule?.firecrawlIntervalMinutes) || 180;
+        const nextAuto = Boolean(
+          json.data.schedule?.autoRefreshEnabled ?? true
+        );
+
+        setPlatforms(nextPlatforms);
+        setLastUpdatedText(nextUpdatedText);
+        setVnwIntervalMinutes(nextVnwMin);
+        setFirecrawlIntervalMinutes(nextFcMin);
+        setAutoSyncEnabled(nextAuto);
+
+        cachedBarSnapshot = {
+          fetchedAtMs: Date.now(),
+          platforms: nextPlatforms,
+          lastUpdatedText: nextUpdatedText,
+          vnwIntervalMinutes: nextVnwMin,
+          firecrawlIntervalMinutes: nextFcMin,
+          autoSyncEnabled: nextAuto,
+        };
         return json.data;
       }
     } catch {
@@ -113,18 +144,33 @@ export function RealtimePlatformSyncBar({
     [fetchStatus, formatTimestampVi, onSyncCompleted, vnwPageCount]
   );
 
-  // On mount: hydrate persistent cloud counts first; ONLY crawl if DB is empty OR a scheduled tier (5m VNW / 3h Firecrawl) is due
+  // On mount: if cached within 45s, skip redundant network check; otherwise run silently in background
   useEffect(() => {
+    if (
+      cachedBarSnapshot &&
+      Date.now() - cachedBarSnapshot.fetchedAtMs < 45_000
+    ) {
+      return;
+    }
+    let cancelled = false;
     async function init() {
       const statusData = await fetchStatus();
-      if (!statusData) return;
+      if (cancelled || !statusData) return;
       const totalPersisted = Number(statusData.totalJobsInDatabase) || 0;
       const isDue = Boolean(statusData.schedule?.isDueForRefresh);
       if (totalPersisted === 0 || isDue) {
-        await triggerRealtimeSync(undefined, totalPersisted > 0);
+        // Defer background sync slightly so page interactive rendering finishes first
+        setTimeout(() => {
+          if (!cancelled) {
+            void triggerRealtimeSync(undefined, totalPersisted > 0);
+          }
+        }, 1200);
       }
     }
-    init();
+    void init();
+    return () => {
+      cancelled = true;
+    };
   }, [fetchStatus, triggerRealtimeSync]);
 
   // Scheduled background auto-refresh: checks every 5 minutes (VietnamWorks API = 5m, TopCV/YBOX/JobsGO/Upzi = 3h)

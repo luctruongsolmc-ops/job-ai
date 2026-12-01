@@ -1,4 +1,5 @@
 import React from 'react';
+import { cookies } from 'next/headers';
 import { AppShell } from '@/components/layout/app-shell';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
@@ -11,14 +12,22 @@ export default async function AuthenticatedAppLayout({
   let userFullName: string | null = null;
 
   try {
-    const supabase = await createSupabaseServerClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (user) {
-      userEmail = user.email ?? null;
-      userFullName =
-        (user.user_metadata?.full_name as string | undefined) ?? null;
+    const cookieStore = await cookies();
+    const hasAuthCookie = cookieStore
+      .getAll()
+      .some((c) => c.name.startsWith('sb-'));
+
+    // Only make network call to Supabase Auth when an active session cookie is present
+    if (hasAuthCookie) {
+      const supabase = await createSupabaseServerClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (user) {
+        userEmail = user.email ?? null;
+        userFullName =
+          (user.user_metadata?.full_name as string | undefined) ?? null;
+      }
     }
   } catch {
     // Allow guest browsing for public market & job explorer pages

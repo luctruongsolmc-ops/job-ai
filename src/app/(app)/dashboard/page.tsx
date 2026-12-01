@@ -75,55 +75,68 @@ export default function MarketOverviewDashboardPage() {
   const [analytics, setAnalytics] = useState<MarketOverviewAnalytics | null>(
     null
   );
-  const [loading, setLoading] = useState<boolean>(true);
+  const [initialLoading, setInitialLoading] = useState<boolean>(true);
+  const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchMarketOverview = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams();
-      if (dateRangeDays > 0)
-        params.set('dateRangeDays', String(dateRangeDays));
-      if (industry) params.set('industry', industry);
-      if (category) params.set('category', category);
-      if (province) params.set('province', province);
-      if (seniority) params.set('seniority', seniority);
-      if (employmentType) params.set('employmentType', employmentType);
-      if (sourceCode) params.set('sourceCode', sourceCode);
-      params.set('dataTierFilter', dataTierFilter);
+  const fetchMarketOverview = useCallback(
+    async (signal?: AbortSignal) => {
+      setRefreshing(true);
+      setError(null);
+      try {
+        const params = new URLSearchParams();
+        if (dateRangeDays > 0)
+          params.set('dateRangeDays', String(dateRangeDays));
+        if (industry) params.set('industry', industry);
+        if (category) params.set('category', category);
+        if (province) params.set('province', province);
+        if (seniority) params.set('seniority', seniority);
+        if (employmentType) params.set('employmentType', employmentType);
+        if (sourceCode) params.set('sourceCode', sourceCode);
+        params.set('dataTierFilter', dataTierFilter);
 
-      const res = await fetch(`/api/market/overview?${params.toString()}`);
-      const json = await res.json();
-      if (!json.success) {
+        const res = await fetch(`/api/market/overview?${params.toString()}`, {
+          signal,
+        });
+        const json = await res.json();
+        if (signal?.aborted) return;
+        if (!json.success) {
+          setError(
+            json.error?.message || 'Không thể tải dữ liệu phân tích thị trường.'
+          );
+          return;
+        }
+        setAnalytics(json.data);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
         setError(
-          json.error?.message || 'Không thể tải dữ liệu phân tích thị trường.'
+          err instanceof Error
+            ? err.message
+            : 'Lỗi kết nối khi truy vấn dữ liệu thị trường.'
         );
-        return;
+      } finally {
+        if (!signal?.aborted) {
+          setInitialLoading(false);
+          setRefreshing(false);
+        }
       }
-      setAnalytics(json.data);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Lỗi kết nối khi truy vấn dữ liệu thị trường.'
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [
-    dateRangeDays,
-    industry,
-    category,
-    province,
-    seniority,
-    employmentType,
-    sourceCode,
-    dataTierFilter,
-  ]);
+    },
+    [
+      dateRangeDays,
+      industry,
+      category,
+      province,
+      seniority,
+      employmentType,
+      sourceCode,
+      dataTierFilter,
+    ]
+  );
 
   useEffect(() => {
-    fetchMarketOverview();
+    const controller = new AbortController();
+    void fetchMarketOverview(controller.signal);
+    return () => controller.abort();
   }, [fetchMarketOverview]);
 
   function handleResetFilters() {
@@ -306,7 +319,7 @@ export default function MarketOverviewDashboardPage() {
         </CardContent>
       </Card>
 
-      {loading ? (
+      {initialLoading ? (
         <div className="space-y-6">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {Array.from({ length: 6 }).map((_, idx) => (
@@ -323,7 +336,7 @@ export default function MarketOverviewDashboardPage() {
           </div>
         </div>
       ) : error ? (
-        <ErrorState message={error} onRetry={fetchMarketOverview} />
+        <ErrorState message={error} onRetry={() => void fetchMarketOverview()} />
       ) : !analytics || analytics.kpis.totalActiveJobs === 0 ? (
         <EmptyState
           title="Không có dữ liệu khớp với bộ lọc hiện tại"
@@ -332,7 +345,11 @@ export default function MarketOverviewDashboardPage() {
           onAction={handleResetFilters}
         />
       ) : (
-        <>
+        <div
+          className={`space-y-6 transition-opacity duration-150 ${
+            refreshing ? 'opacity-70' : 'opacity-100'
+          }`}
+        >
           {/* 6 MANDATORY KPI CARDS */}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {/* KPI 1: Total Active Jobs */}
@@ -549,6 +566,7 @@ export default function MarketOverviewDashboardPage() {
                         fill="#93C5FD"
                         fillOpacity={0.35}
                         strokeWidth={2}
+                        isAnimationActive={false}
                       />
                     </AreaChart>
                   </ResponsiveContainer>
@@ -600,6 +618,7 @@ export default function MarketOverviewDashboardPage() {
                         dataKey="jobCount"
                         name="Số lượng việc làm"
                         radius={[0, 6, 6, 0]}
+                        isAnimationActive={false}
                       >
                         {analytics.charts.industryDistribution.map((_, idx) => (
                           <Cell
@@ -658,6 +677,7 @@ export default function MarketOverviewDashboardPage() {
                         name="Số tin yêu cầu"
                         fill="#2563EB"
                         radius={[0, 6, 6, 0]}
+                        isAnimationActive={false}
                       />
                     </BarChart>
                   </ResponsiveContainer>
@@ -730,6 +750,7 @@ export default function MarketOverviewDashboardPage() {
                           name="Số lượng việc làm"
                           fill="#059669"
                           radius={[6, 6, 0, 0]}
+                          isAnimationActive={false}
                         />
                       </BarChart>
                     </ResponsiveContainer>
@@ -776,6 +797,7 @@ export default function MarketOverviewDashboardPage() {
                         name="Tổng tin tuyển dụng"
                         fill="#0F172A"
                         radius={[6, 6, 0, 0]}
+                        isAnimationActive={false}
                       />
                     </BarChart>
                   </ResponsiveContainer>
@@ -818,6 +840,7 @@ export default function MarketOverviewDashboardPage() {
                         name="Số vị trí"
                         fill="#4F46E5"
                         radius={[6, 6, 0, 0]}
+                        isAnimationActive={false}
                       />
                     </BarChart>
                   </ResponsiveContainer>
@@ -825,7 +848,7 @@ export default function MarketOverviewDashboardPage() {
               </CardContent>
             </Card>
           </div>
-        </>
+        </div>
       )}
     </div>
   );

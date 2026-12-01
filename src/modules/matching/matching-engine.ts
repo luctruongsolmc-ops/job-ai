@@ -122,29 +122,30 @@ const EDUCATION_RANK: Record<EducationLevel, number> = {
 export function loadMatchHistoryStore(
   userId?: string
 ): ExplainableJobMatchReport[] {
-  for (const candidateFile of [TMP_MATCHES_FILE, MATCHES_FILE]) {
-    try {
-      if (fs.existsSync(candidateFile)) {
-        const raw = fs.readFileSync(candidateFile, 'utf-8');
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          const list = parsed as ExplainableJobMatchReport[];
-          inMemoryMatchesHistory = list;
-          if (userId) {
-            return list.filter((m) => m.user_id === userId);
-          }
-          return list;
-        }
-      }
-    } catch {
-      // try next
-    }
-  }
-  if (inMemoryMatchesHistory) {
+  if (inMemoryMatchesHistory !== null) {
     return userId
       ? inMemoryMatchesHistory.filter((m) => m.user_id === userId)
       : inMemoryMatchesHistory;
   }
+  for (const candidateFile of [TMP_MATCHES_FILE, MATCHES_FILE]) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        if (fs.existsSync(candidateFile)) {
+          const raw = fs.readFileSync(candidateFile, 'utf-8');
+          if (!raw.trim()) continue;
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            const list = parsed as ExplainableJobMatchReport[];
+            inMemoryMatchesHistory = list;
+            return userId ? list.filter((m) => m.user_id === userId) : list;
+          }
+        }
+      } catch {
+        // retry if another worker is mid-rename
+      }
+    }
+  }
+  inMemoryMatchesHistory = [];
   return [];
 }
 
@@ -152,7 +153,7 @@ export function saveMatchHistoryStore(
   reports: ExplainableJobMatchReport[]
 ): void {
   inMemoryMatchesHistory = reports;
-  const serialized = JSON.stringify(reports, null, 2);
+  const serialized = JSON.stringify(reports);
   for (const target of [
     { dir: DATA_DIR, file: MATCHES_FILE },
     { dir: TMP_DATA_DIR, file: TMP_MATCHES_FILE },
@@ -161,7 +162,18 @@ export function saveMatchHistoryStore(
       if (!fs.existsSync(target.dir)) {
         fs.mkdirSync(target.dir, { recursive: true });
       }
-      fs.writeFileSync(target.file, serialized, 'utf-8');
+      const tmp = `${target.file}.${process.pid}.${Date.now()}.tmp`;
+      fs.writeFileSync(tmp, serialized, 'utf-8');
+      try {
+        fs.renameSync(tmp, target.file);
+      } catch {
+        fs.copyFileSync(tmp, target.file);
+        try {
+          fs.unlinkSync(tmp);
+        } catch {
+          // ignore
+        }
+      }
       return;
     } catch {
       // Fallback to /tmp in read-only runtimes

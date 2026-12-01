@@ -111,24 +111,47 @@ export function saveSavedJobsStore(entries: SavedJobEntry[]): void {
   }
 }
 
-function computeRelevanceScore(job: EnrichedJobPosting, query: string): number {
-  if (!query) return 0;
-  const tokens = query
-    .toLowerCase()
-    .split(/\s+/)
-    .filter((t) => t.length > 0);
+interface IndexedJobMeta {
+  titleLower: string;
+  companyLower: string;
+  skillNamesLower: string[];
+  skillSlugsLower: string[];
+  descLower: string;
+  postedMs: number;
+}
+
+const jobIndexWeakMap = new WeakMap<EnrichedJobPosting, IndexedJobMeta>();
+
+function getIndexedJobMeta(job: EnrichedJobPosting): IndexedJobMeta {
+  let meta = jobIndexWeakMap.get(job);
+  if (!meta) {
+    const parsedMs = Date.parse(job.posted_date);
+    meta = {
+      titleLower: job.normalized_title.toLowerCase(),
+      companyLower: job.company_name.toLowerCase(),
+      skillNamesLower: job.skills.map((s) => s.canonicalName.toLowerCase()),
+      skillSlugsLower: job.skills.map((s) => s.slug.toLowerCase()),
+      descLower: job.original_description.slice(0, 600).toLowerCase(),
+      postedMs: Number.isNaN(parsedMs) ? 0 : parsedMs,
+    };
+    jobIndexWeakMap.set(job, meta);
+  }
+  return meta;
+}
+
+function computeRelevanceScore(
+  job: EnrichedJobPosting,
+  tokens: string[]
+): number {
+  if (tokens.length === 0) return 0;
+  const meta = getIndexedJobMeta(job);
 
   let score = 0;
-  const titleLower = job.normalized_title.toLowerCase();
-  const companyLower = job.company_name.toLowerCase();
-  const skillNames = job.skills.map((s) => s.canonicalName.toLowerCase());
-  const descLower = job.original_description.toLowerCase();
-
   for (const token of tokens) {
-    if (titleLower.includes(token)) score += 10;
-    if (companyLower.includes(token)) score += 7;
-    if (skillNames.some((sk) => sk.includes(token))) score += 8;
-    if (descLower.includes(token)) score += 2;
+    if (meta.titleLower.includes(token)) score += 10;
+    if (meta.companyLower.includes(token)) score += 7;
+    if (meta.skillNamesLower.some((sk) => sk.includes(token))) score += 8;
+    if (meta.descLower.includes(token)) score += 2;
   }
 
   return score;
@@ -155,31 +178,35 @@ export interface JobSearchResultEnvelope {
   lastUpdatedAt: string;
 }
 
-export function searchAndFilterJobs(
-  rawQuery: Partial<JobSearchQuery>,
-  userId: string = 'local-user'
-): JobSearchResultEnvelope {
-  const query = JobSearchQuerySchema.parse(rawQuery);
-  const dbState = loadJobDatabaseState();
-  const savedEntries = loadSavedJobsStore().filter(
-    (s) => s.user_id === userId
-  );
-  const savedMap = new Map<string, SavedJobEntry>();
-  for (const entry of savedEntries) {
-    savedMap.set(entry.job_id, entry);
+let cachedFacetsSnapshot: {
+  cacheKey: string;
+  activeJobs: EnrichedJobPosting[];
+  byIdMap: Map<string, EnrichedJobPosting>;
+  facets: JobSearchResultEnvelope['facets'];
+} | null = null;
+
+function getCachedActiveJobsAndFacets(dbState: ReturnType<typeof loadJobDatabaseState>) {
+  const cacheKey = `${dbState.jobs.length}|${dbState.lastUpdatedAt}`;
+  if (cachedFacetsSnapshot && cachedFacetsSnapshot.cacheKey === cacheKey) {
+    return cachedFacetsSnapshot;
   }
 
-  const activeJobs = dbState.jobs.filter((j) => j.status === 'ACTIVE');
-
-  // Compute global facets before narrow filtering
-  const realCount = activeJobs.filter((j) => j.data_tier !== 'SAMPLE').length;
-  const sampleCount = activeJobs.filter((j) => j.data_tier === 'SAMPLE').length;
-
+  const activeJobs: EnrichedJobPosting[] = [];
+  const byIdMap = new Map<string, EnrichedJobPosting>();
+  let realCount = 0;
+  let sampleCount = 0;
   const industryCounts = new Map<string, number>();
   const provinceCounts = new Map<string, { name: string; count: number }>();
   const skillCounts = new Map<string, { name: string; count: number }>();
 
-  for (const job of activeJobs) {
+  for (const job of dbState.jobs) {
+    byIdMap.set(job.id, job);
+    if (job.status !== 'ACTIVE') continue;
+    activeJobs.push(job);
+
+    if (job.data_tier === 'SAMPLE') sampleCount++;
+    else realCount++;
+
     industryCounts.set(
       job.industry_slug,
       (industryCounts.get(job.industry_slug) ?? 0) + 1
@@ -200,69 +227,111 @@ export function searchAndFilterJobs(
     }
   }
 
+  const facets: JobSearchResultEnvelope['facets'] = {
+    industries: SEED_INDUSTRIES.map((ind) => ({
+      slug: ind.slug,
+      nameVi: ind.nameVi,
+      count: industryCounts.get(ind.slug) ?? 0,
+    })),
+    provinces: [
+      ...VIETNAM_PROVINCES.map((p) => ({
+        code: p.code,
+        name: p.name,
+        count: provinceCounts.get(p.code)?.count ?? 0,
+      })).filter((p) => p.count > 0),
+      ...(provinceCounts.has('REMOTE')
+        ? [
+            {
+              code: 'REMOTE',
+              name: 'Làm việc từ xa (Remote)',
+              count: provinceCounts.get('REMOTE')?.count ?? 0,
+            },
+          ]
+        : []),
+    ],
+    skills: Array.from(skillCounts.entries())
+      .map(([slug, val]) => ({ slug, name: val.name, count: val.count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 18),
+    dataTierSummary: {
+      totalCount: activeJobs.length,
+      realCount,
+      sampleCount,
+    },
+  };
+
+  cachedFacetsSnapshot = { cacheKey, activeJobs, byIdMap, facets };
+  return cachedFacetsSnapshot;
+}
+
+export function searchAndFilterJobs(
+  rawQuery: Partial<JobSearchQuery>,
+  userId: string = 'local-user'
+): JobSearchResultEnvelope {
+  const query = JobSearchQuerySchema.parse(rawQuery);
+  const dbState = loadJobDatabaseState();
+  const { activeJobs, facets } = getCachedActiveJobsAndFacets(dbState);
+
+  const savedEntries = loadSavedJobsStore().filter(
+    (s) => s.user_id === userId
+  );
+  const savedMap = new Map<string, SavedJobEntry>();
+  for (const entry of savedEntries) {
+    savedMap.set(entry.job_id, entry);
+  }
+
+  const querySourceUpper = query.sourceCode ? query.sourceCode.toUpperCase() : '';
+  const querySkillLower = query.skill ? query.skill.toLowerCase() : '';
+  const searchTokens = query.q
+    ? query.q
+        .toLowerCase()
+        .split(/\s+/)
+        .filter((t) => t.length > 0)
+    : [];
+  const scoreMap = searchTokens.length > 0 ? new Map<string, number>() : null;
+
   // Apply multi-dimensional filters
   const nowMs = Date.now();
   const filtered = activeJobs.filter((job) => {
-    // 1. Data tier filter
     if (query.dataTierFilter === 'REAL_ONLY' && job.data_tier === 'SAMPLE') {
       return false;
     }
     if (query.dataTierFilter === 'SAMPLE_ONLY' && job.data_tier !== 'SAMPLE') {
       return false;
     }
-
-    // 1b. Platform Source Code filter (TOPCV, VIETNAMWORKS, YBOX, JOBSGO, UPZI)
-    if (
-      query.sourceCode &&
-      job.source_code.toUpperCase() !== query.sourceCode.toUpperCase()
-    ) {
+    if (querySourceUpper && job.source_code.toUpperCase() !== querySourceUpper) {
       return false;
     }
-
-    // 2. Industry filter
     if (query.industry && job.industry_slug !== query.industry) {
       return false;
     }
-
-    // 3. Province filter
     if (query.province && job.province_code !== query.province) {
       return false;
     }
-
-    // 4. Seniority filter
     if (
       query.seniority &&
       job.seniority_level !== (query.seniority as SeniorityLevel)
     ) {
       return false;
     }
-
-    // 5. Employment Type filter
     if (
       query.employmentType &&
       job.employment_type !== (query.employmentType as EmploymentType)
     ) {
       return false;
     }
-
-    // 6. Work Mode filter
     if (query.workMode && job.work_mode !== (query.workMode as WorkMode)) {
       return false;
     }
-
-    // 7. Canonical Skill filter
-    if (
-      query.skill &&
-      !job.skills.some(
-        (s) =>
-          s.slug.toLowerCase() === query.skill.toLowerCase() ||
-          s.canonicalName.toLowerCase() === query.skill.toLowerCase()
-      )
-    ) {
-      return false;
+    if (querySkillLower) {
+      const meta = getIndexedJobMeta(job);
+      if (
+        !meta.skillSlugsLower.includes(querySkillLower) &&
+        !meta.skillNamesLower.includes(querySkillLower)
+      ) {
+        return false;
+      }
     }
-
-    // 8. Salary minimum filter (in Million VND/month)
     if (query.salaryMinMillion && query.salaryMinMillion > 0) {
       const thresholdVnd = query.salaryMinMillion * 1_000_000;
       const jobMaxOrMin =
@@ -271,8 +340,6 @@ export function searchAndFilterJobs(
         return false;
       }
     }
-
-    // 9. Experience max years filter
     if (
       query.experienceMaxYears !== undefined &&
       job.experience_min_years !== null &&
@@ -280,43 +347,45 @@ export function searchAndFilterJobs(
     ) {
       return false;
     }
-
-    // 10. Posted date filter
     if (query.postedWithinDays && query.postedWithinDays > 0) {
-      const postedMs = Date.parse(job.posted_date);
-      if (!Number.isNaN(postedMs)) {
-        const diffDays = (nowMs - postedMs) / (1000 * 60 * 60 * 24);
+      const postedMs = getIndexedJobMeta(job).postedMs;
+      if (postedMs > 0) {
+        const diffDays = (nowMs - postedMs) / 86_400_000;
         if (diffDays > query.postedWithinDays) {
           return false;
         }
       }
     }
-
-    // 11. Full-text search across title, company, skills, and description
-    if (query.q) {
-      const score = computeRelevanceScore(job, query.q);
+    if (searchTokens.length > 0) {
+      const score = computeRelevanceScore(job, searchTokens);
       if (score <= 0) return false;
+      scoreMap!.set(job.id, score);
     }
 
     return true;
   });
 
-  // Sort results
-  const sorted = [...filtered].sort((a, b) => {
-    if (query.sortBy === 'salary_desc') {
-      const salA = a.salary_max_vnd_monthly ?? a.salary_min_vnd_monthly ?? -1;
-      const salB = b.salary_max_vnd_monthly ?? b.salary_min_vnd_monthly ?? -1;
-      if (salB !== salA) return salB - salA;
-    }
+  // Sort results using pre-parsed timestamps & cached relevance scores
+  const sorted =
+    query.sortBy === 'posted_date' && searchTokens.length === 0
+      ? filtered
+      : [...filtered].sort((a, b) => {
+          if (query.sortBy === 'salary_desc') {
+            const salA =
+              a.salary_max_vnd_monthly ?? a.salary_min_vnd_monthly ?? -1;
+            const salB =
+              b.salary_max_vnd_monthly ?? b.salary_min_vnd_monthly ?? -1;
+            if (salB !== salA) return salB - salA;
+          }
 
-    if (query.q) {
-      const scoreDiff =
-        computeRelevanceScore(b, query.q) - computeRelevanceScore(a, query.q);
-      if (scoreDiff !== 0) return scoreDiff;
-    }
+          if (scoreMap) {
+            const scoreDiff =
+              (scoreMap.get(b.id) ?? 0) - (scoreMap.get(a.id) ?? 0);
+            if (scoreDiff !== 0) return scoreDiff;
+          }
 
-    return Date.parse(b.posted_date) - Date.parse(a.posted_date);
-  });
+          return getIndexedJobMeta(b).postedMs - getIndexedJobMeta(a).postedMs;
+        });
 
   const total = sorted.length;
   const totalPages = Math.max(1, Math.ceil(total / query.limit));
@@ -339,38 +408,7 @@ export function searchAndFilterJobs(
       total,
       totalPages,
     },
-    facets: {
-      industries: SEED_INDUSTRIES.map((ind) => ({
-        slug: ind.slug,
-        nameVi: ind.nameVi,
-        count: industryCounts.get(ind.slug) ?? 0,
-      })),
-      provinces: [
-        ...VIETNAM_PROVINCES.map((p) => ({
-          code: p.code,
-          name: p.name,
-          count: provinceCounts.get(p.code)?.count ?? 0,
-        })).filter((p) => p.count > 0),
-        ...(provinceCounts.has('REMOTE')
-          ? [
-              {
-                code: 'REMOTE',
-                name: 'Làm việc từ xa (Remote)',
-                count: provinceCounts.get('REMOTE')?.count ?? 0,
-              },
-            ]
-          : []),
-      ],
-      skills: Array.from(skillCounts.entries())
-        .map(([slug, val]) => ({ slug, name: val.name, count: val.count }))
-        .sort((a, b) => b.count - a.count)
-        .slice(0, 18),
-      dataTierSummary: {
-        totalCount: activeJobs.length,
-        realCount,
-        sampleCount,
-      },
-    },
+    facets,
     lastUpdatedAt: dbState.lastUpdatedAt,
   };
 }
@@ -380,7 +418,8 @@ export function getJobDetailById(
   userId: string = 'local-user'
 ): JobWithUserContext | null {
   const dbState = loadJobDatabaseState();
-  const job = dbState.jobs.find((j) => j.id === jobId);
+  const { byIdMap } = getCachedActiveJobsAndFacets(dbState);
+  const job = byIdMap.get(jobId) ?? dbState.jobs.find((j) => j.id === jobId);
   if (!job) return null;
 
   const saved =
