@@ -35,10 +35,11 @@ export function RealtimePlatformSyncBar({
 }) {
   const [platforms, setPlatforms] = useState<PlatformSummaryItem[]>([]);
   const [syncing, setSyncing] = useState(false);
-  const [refreshIntervalMinutes, setRefreshIntervalMinutes] =
-    useState<number>(30);
+  const [vnwIntervalMinutes, setVnwIntervalMinutes] = useState<number>(5);
+  const [firecrawlIntervalMinutes, setFirecrawlIntervalMinutes] =
+    useState<number>(180);
   const [autoSyncEnabled, setAutoSyncEnabled] = useState(true);
-  const [vnwPageCount] = useState<number>(4);
+  const [vnwPageCount] = useState<number>(2);
   const [lastUpdatedText, setLastUpdatedText] = useState<string>('Đang tải...');
 
   const formatTimestampVi = useCallback((isoStr?: string | null) => {
@@ -63,8 +64,11 @@ export function RealtimePlatformSyncBar({
           setLastUpdatedText(formatTimestampVi(json.data.lastUpdatedAt));
         }
         if (json.data.schedule) {
-          setRefreshIntervalMinutes(
-            Number(json.data.schedule.refreshIntervalMinutes) || 30
+          setVnwIntervalMinutes(
+            Number(json.data.schedule.vnwIntervalMinutes) || 5
+          );
+          setFirecrawlIntervalMinutes(
+            Number(json.data.schedule.firecrawlIntervalMinutes) || 180
           );
           setAutoSyncEnabled(Boolean(json.data.schedule.autoRefreshEnabled));
         }
@@ -109,7 +113,7 @@ export function RealtimePlatformSyncBar({
     [fetchStatus, formatTimestampVi, onSyncCompleted, vnwPageCount]
   );
 
-  // On mount: hydrate persistent cloud counts first; ONLY crawl if DB is empty OR scheduled refresh interval is due
+  // On mount: hydrate persistent cloud counts first; ONLY crawl if DB is empty OR a scheduled tier (5m VNW / 3h Firecrawl) is due
   useEffect(() => {
     async function init() {
       const statusData = await fetchStatus();
@@ -123,15 +127,15 @@ export function RealtimePlatformSyncBar({
     init();
   }, [fetchStatus, triggerRealtimeSync]);
 
-  // Scheduled background auto-refresh based on configured refreshIntervalMinutes
+  // Scheduled background auto-refresh: checks every 5 minutes (VietnamWorks API = 5m, TopCV/YBOX/JobsGO/Upzi = 3h)
   useEffect(() => {
     if (!autoSyncEnabled) return;
-    const intervalMs = Math.max(5, refreshIntervalMinutes) * 60_000;
+    const intervalMs = Math.max(5, vnwIntervalMinutes) * 60_000;
     const interval = setInterval(() => {
       triggerRealtimeSync(undefined, true);
     }, intervalMs);
     return () => clearInterval(interval);
-  }, [autoSyncEnabled, refreshIntervalMinutes, triggerRealtimeSync]);
+  }, [autoSyncEnabled, vnwIntervalMinutes, triggerRealtimeSync]);
 
   return (
     <div className="rounded-2xl border border-slate-200/85 bg-white p-4 shadow-[0_1px_3px_0_rgba(15,23,42,0.02),0_4px_12px_-2px_rgba(15,23,42,0.03)] sm:px-5">
@@ -151,7 +155,7 @@ export function RealtimePlatformSyncBar({
               Đồng bộ: <strong className="text-slate-700">{lastUpdatedText}</strong>
               {autoSyncEnabled && (
                 <span className="text-slate-400">
-                  • Chu kỳ {refreshIntervalMinutes}p
+                  • VNW {vnwIntervalMinutes}p • 4 cổng khác {Math.round(firecrawlIntervalMinutes / 60)}h
                 </span>
               )}
               {syncing && (

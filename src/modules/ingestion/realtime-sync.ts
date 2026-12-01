@@ -26,6 +26,10 @@ import {
   ensureJobStoreHydratedFromCloud,
   persistJobsToSupabaseCloud,
 } from '@/modules/ingestion/cloud-job-store';
+import {
+  fetchLiveFirecrawlPortal,
+  type FirecrawlPortalCode,
+} from '@/modules/ingestion/firecrawl-live-connector';
 import type { RawJobImportRow } from '@/modules/ingestion/csv-parser';
 
 export interface PlatformSyncStatus {
@@ -1213,8 +1217,33 @@ export async function syncRealtimePlatformFeeds(params?: {
       }
     }
 
-    // 1b. LIVE YBOX.VN SERVER-RENDERED FEED (`https://ybox.vn/tuyen-dung` — 65+ real posts per sync!)
-    if (code === 'YBOX' && params?.probeNetwork !== false) {
+    // 1b. LIVE FIRECRAWL SCRAPE FOR TOPCV, YBOX, JOBSGO, UPZI (3-hour schedule when FIRECRAWL_API_KEY is set)
+    if (
+      (code === 'TOPCV' ||
+        code === 'YBOX' ||
+        code === 'JOBSGO' ||
+        code === 'UPZI') &&
+      params?.probeNetwork !== false
+    ) {
+      const fcResult = await fetchLiveFirecrawlPortal(
+        code as FirecrawlPortalCode
+      );
+      if (fcResult.usedFirecrawl && fcResult.rows.length > 0) {
+        rowsToIngest = fcResult.rows as unknown as Array<
+          Record<string, unknown>
+        >;
+        connectionMode = 'LIVE_PUBLIC_API';
+        httpStatus = 200;
+        statusMessage = `Đã cào trực tiếp ${fcResult.rows.length} tin tuyển dụng mới nhất từ ${connector.domain} qua Firecrawl (tự động lọc trùng).`;
+      }
+    }
+
+    // 1c. FALLBACK LIVE YBOX.VN SERVER-RENDERED FEED when Firecrawl key is absent
+    if (
+      code === 'YBOX' &&
+      rowsToIngest.length === 0 &&
+      params?.probeNetwork !== false
+    ) {
       const liveYbox = await fetchLiveYboxPublicJobs();
       httpStatus = liveYbox.httpStatus;
       if (liveYbox.rows.length > 0) {

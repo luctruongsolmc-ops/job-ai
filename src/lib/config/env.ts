@@ -52,6 +52,7 @@ export function getServerConfig() {
     aiPromptVersion: process.env.AI_PROMPT_VERSION ?? 'v1.0.0',
     geminiApiKey: process.env.GEMINI_API_KEY ?? '',
     openaiApiKey: process.env.OPENAI_API_KEY ?? '',
+    firecrawlApiKey: process.env.FIRECRAWL_API_KEY ?? '',
     minSalarySampleSize: Number(process.env.MIN_SALARY_SAMPLE_SIZE ?? 5),
     usdToVndRate: Number(process.env.USD_TO_VND_EXCHANGE_RATE ?? 25400),
     maxResumeUploadBytes: Number(process.env.MAX_RESUME_UPLOAD_BYTES ?? 5242880),

@@ -1,9 +1,10 @@
 // ============================================================================
-// SUPABASE CLOUD PERSISTENT JOB STORE & SCHEDULED AUTO-REFRESH — JOBINTEL AI
-// Persists all crawled & API-synced job postings in Supabase PostgreSQL
-// (`public.market_jobs_store` & `public.market_sync_state`) so data NEVER
-// resets to 0 on Vercel cold starts, across serverless instances, or when any
-// user opens the app. Supports configurable scheduled auto-refresh intervals.
+// SUPABASE CLOUD PERSISTENT JOB STORE & DUAL AUTO-REFRESH ENGINE — JOBINTEL AI
+// Rules:
+// 1. VietnamWorks API: Auto-sync every 5 minutes (deduplicated)
+// 2. TopCV, YBOX, JobsGO, Upzi (Firecrawl): Auto-crawl every 3 hours (180 min)
+// 3. Auto-Expanding Storage: Dynamically scales hydration pages & capacity
+//    ceiling (+25,000 steps) with NO hardcoded cap whenever the DB grows.
 // ============================================================================
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
@@ -22,6 +23,18 @@ export interface CloudSyncScheduleState {
   totalJobsCount: number;
   isDueForRefresh: boolean;
   nextRefreshAt: string;
+  // Dual-tier independent rules
+  vnwIntervalMinutes: number;
+  vnwLastSyncedAt: string;
+  vnwIsDue: boolean;
+  vnwNextRefreshAt: string;
+  firecrawlIntervalMinutes: number;
+  firecrawlLastSyncedAt: string;
+  firecrawlIsDue: boolean;
+  firecrawlNextRefreshAt: string;
+  // Auto-expanding storage telemetry
+  autoExpandStorage: boolean;
+  currentCapacityLimit: number;
 }
 
 let cachedCloudClient: SupabaseClient | null = null;
@@ -53,7 +66,7 @@ function getSupabaseCloudClient(): SupabaseClient | null {
 }
 
 /**
- * Reads the global auto-refresh schedule and last sync timestamp from Supabase.
+ * Reads the global dual-schedule state and auto-expanding capacity metadata from Supabase.
  */
 export async function getCloudSyncScheduleState(): Promise<CloudSyncScheduleState | null> {
   const client = getSupabaseCloudClient();
@@ -63,27 +76,48 @@ export async function getCloudSyncScheduleState(): Promise<CloudSyncScheduleStat
     const { data, error } = await client
       .from('market_sync_state')
       .select(
-        'last_synced_at, refresh_interval_minutes, auto_refresh_enabled, total_jobs_count'
+        'last_synced_at, refresh_interval_minutes, auto_refresh_enabled, total_jobs_count, vnw_interval_minutes, vnw_last_synced_at, firecrawl_interval_minutes, firecrawl_last_synced_at, auto_expand_storage, current_capacity_limit'
       )
       .eq('key', 'global_market_sync')
       .single();
 
     if (error || !data) return null;
 
-    const lastSyncedMs = Date.parse(data.last_synced_at) || 0;
-    const intervalMin = Math.max(5, Number(data.refresh_interval_minutes) || 30);
-    const intervalMs = intervalMin * 60_000;
-    const nextRefreshMs = lastSyncedMs + intervalMs;
-    const isDueForRefresh =
-      Boolean(data.auto_refresh_enabled) && Date.now() >= nextRefreshMs;
+    const nowMs = Date.now();
+    const autoEnabled = Boolean(data.auto_refresh_enabled);
+
+    const vnwIntervalMin = Math.max(5, Number(data.vnw_interval_minutes) || 5);
+    const vnwLastIso = data.vnw_last_synced_at || data.last_synced_at;
+    const vnwNextMs = (Date.parse(vnwLastIso) || 0) + vnwIntervalMin * 60_000;
+    const vnwIsDue = autoEnabled && nowMs >= vnwNextMs;
+
+    const fcIntervalMin = Math.max(
+      30,
+      Number(data.firecrawl_interval_minutes) || 180
+    );
+    const fcLastIso = data.firecrawl_last_synced_at || data.last_synced_at;
+    const fcNextMs = (Date.parse(fcLastIso) || 0) + fcIntervalMin * 60_000;
+    const firecrawlIsDue = autoEnabled && nowMs >= fcNextMs;
+
+    const nextEarliestMs = Math.min(vnwNextMs, fcNextMs);
 
     return {
       lastSyncedAt: data.last_synced_at,
-      refreshIntervalMinutes: intervalMin,
-      autoRefreshEnabled: Boolean(data.auto_refresh_enabled),
+      refreshIntervalMinutes: vnwIntervalMin,
+      autoRefreshEnabled: autoEnabled,
       totalJobsCount: Number(data.total_jobs_count) || 0,
-      isDueForRefresh,
-      nextRefreshAt: new Date(nextRefreshMs).toISOString(),
+      isDueForRefresh: vnwIsDue || firecrawlIsDue,
+      nextRefreshAt: new Date(nextEarliestMs).toISOString(),
+      vnwIntervalMinutes: vnwIntervalMin,
+      vnwLastSyncedAt: vnwLastIso,
+      vnwIsDue,
+      vnwNextRefreshAt: new Date(vnwNextMs).toISOString(),
+      firecrawlIntervalMinutes: fcIntervalMin,
+      firecrawlLastSyncedAt: fcLastIso,
+      firecrawlIsDue,
+      firecrawlNextRefreshAt: new Date(fcNextMs).toISOString(),
+      autoExpandStorage: data.auto_expand_storage !== false,
+      currentCapacityLimit: Number(data.current_capacity_limit) || 50000,
     };
   } catch {
     return null;
@@ -91,19 +125,28 @@ export async function getCloudSyncScheduleState(): Promise<CloudSyncScheduleStat
 }
 
 /**
- * Updates the global auto-refresh interval (minutes) and enabled flag in Supabase.
+ * Updates dual auto-refresh intervals (VietnamWorks min + Firecrawl portals min)
+ * and auto-expanding storage flag in Supabase.
  */
 export async function updateCloudSyncSchedule(params: {
-  refreshIntervalMinutes: number;
+  refreshIntervalMinutes?: number;
+  vnwIntervalMinutes?: number;
+  firecrawlIntervalMinutes?: number;
   autoRefreshEnabled: boolean;
+  autoExpandStorage?: boolean;
 }): Promise<CloudSyncScheduleState | null> {
   const client = getSupabaseCloudClient();
   if (!client) return null;
 
   try {
+    const vnwMin =
+      params.vnwIntervalMinutes ?? params.refreshIntervalMinutes ?? 5;
+    const fcMin = params.firecrawlIntervalMinutes ?? 180;
     await client.rpc('update_market_sync_schedule', {
-      p_interval_minutes: params.refreshIntervalMinutes,
+      p_interval_minutes: vnwMin,
       p_auto_refresh_enabled: params.autoRefreshEnabled,
+      p_firecrawl_interval_minutes: fcMin,
+      p_auto_expand_storage: params.autoExpandStorage ?? true,
     });
     return await getCloudSyncScheduleState();
   } catch {
@@ -112,8 +155,29 @@ export async function updateCloudSyncSchedule(params: {
 }
 
 /**
+ * Marks a specific platform tier ('VIETNAMWORKS' | 'FIRECRAWL_PORTALS' | 'ALL') as synced
+ * and triggers PostgreSQL auto-capacity expansion when utilization reaches >= 85%.
+ */
+export async function markCloudTierSynced(
+  tier: 'VIETNAMWORKS' | 'FIRECRAWL_PORTALS' | 'ALL',
+  syncSummary?: Record<string, unknown>
+): Promise<void> {
+  const client = getSupabaseCloudClient();
+  if (!client) return;
+
+  try {
+    await client.rpc('mark_market_tier_synced', {
+      p_tier: tier,
+      p_sync_summary: syncSummary ?? null,
+    });
+  } catch {
+    // Non-fatal
+  }
+}
+
+/**
  * Persists a batch of EnrichedJobPosting records directly to Supabase PostgreSQL
- * (`public.market_jobs_store`) in chunks of 150 rows so data is permanently saved
+ * (`public.market_jobs_store`) in chunks of 250 rows so data is permanently saved
  * across all deployments and serverless instances.
  */
 export async function persistJobsToSupabaseCloud(
@@ -158,8 +222,8 @@ export async function persistJobsToSupabaseCloud(
 /**
  * Hydrates the in-memory / local store from Supabase PostgreSQL (`public.market_jobs_store`)
  * whenever a Vercel Serverless instance cold-starts or cache is older than 60s.
- * Expanded capacity: up to 50,000+ active jobs using concurrent paginated reads.
- * Merges cloud jobs with any local jobs by `dedup_signature` — NEVER resets data to 0!
+ * AUTO-EXPANDING CAPACITY: Dynamically queries total active row count and scales pagination
+ * with NO hardcoded upper cap so 100% of stored jobs are always loaded.
  */
 export async function ensureJobStoreHydratedFromCloud(options?: {
   force?: boolean;
@@ -187,15 +251,28 @@ export async function ensureJobStoreHydratedFromCloud(options?: {
 
   activeHydrationPromise = (async () => {
     try {
-      // Expanded paginated read of active jobs from Supabase PostgreSQL (1,000 rows/page, up to 50,000 jobs)
-      const cloudJobs: EnrichedJobPosting[] = [];
-      const PAGE_SIZE = 1000;
-      const MAX_PAGES = 50;
-      const CONCURRENCY = 5;
+      // Auto-expanding pagination: determine exact active row count first
+      const { count: exactCount } = await client
+        .from('market_jobs_store')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'ACTIVE');
 
-      for (let startPage = 0; startPage < MAX_PAGES; startPage += CONCURRENCY) {
+      const PAGE_SIZE = 1000;
+      const CONCURRENCY = 5;
+      const dynamicMaxPages =
+        typeof exactCount === 'number' && exactCount > 0
+          ? Math.ceil(exactCount / PAGE_SIZE) + 1
+          : 50;
+
+      const cloudJobs: EnrichedJobPosting[] = [];
+
+      for (
+        let startPage = 0;
+        startPage < dynamicMaxPages;
+        startPage += CONCURRENCY
+      ) {
         const batchPages = Array.from(
-          { length: Math.min(CONCURRENCY, MAX_PAGES - startPage) },
+          { length: Math.min(CONCURRENCY, dynamicMaxPages - startPage) },
           (_, idx) => startPage + idx
         );
 
@@ -234,7 +311,6 @@ export async function ensureJobStoreHydratedFromCloud(options?: {
       }
 
       if (cloudJobs.length === 0) {
-        // Cloud table is empty (first-time bootstrap): if local disk has jobs, backfill all of them to cloud!
         if (localState.jobs.length > 0) {
           await persistJobsToSupabaseCloud(localState.jobs, {
             reason: 'INITIAL_CLOUD_BACKFILL',

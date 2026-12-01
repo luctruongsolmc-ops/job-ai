@@ -5,6 +5,7 @@ import { VIETNAM_JOB_CONNECTORS } from '@/modules/ingestion/platform-connectors'
 import {
   ensureJobStoreHydratedFromCloud,
   getCloudSyncScheduleState,
+  markCloudTierSynced,
   updateCloudSyncSchedule,
 } from '@/modules/ingestion/cloud-job-store';
 import {
@@ -15,39 +16,126 @@ import {
 
 export const dynamic = 'force-dynamic';
 
+type SyncablePlatformCode =
+  | 'TOPCV'
+  | 'VIETNAMWORKS'
+  | 'YBOX'
+  | 'JOBSGO'
+  | 'UPZI';
+
+const FIRECRAWL_PORTALS: SyncablePlatformCode[] = [
+  'TOPCV',
+  'YBOX',
+  'JOBSGO',
+  'UPZI',
+];
+
 const RealtimeSyncBodySchema = z.object({
   platforms: z
     .array(z.enum(['TOPCV', 'VIETNAMWORKS', 'YBOX', 'JOBSGO', 'UPZI']))
     .optional(),
-  vietnamWorksPages: z.number().int().min(1).max(25).optional().default(4),
+  vietnamWorksPages: z.number().int().min(1).max(25).optional().default(2),
   vietnamWorksStartPage: z.number().int().min(0).max(200).optional().default(0),
   vietnamWorksQuery: z.string().trim().optional().default(''),
-  /** When true, only runs external crawl if the configured refresh interval has elapsed */
+  /** When true, enforces dual schedule: VietnamWorks every 5 min, TopCV/YBOX/JobsGO/Upzi every 3h */
   onlyIfDue: z.boolean().optional().default(false),
-  /** Optional Admin config update for auto-refresh interval (in minutes) */
+  /** Optional Admin config update for dual auto-refresh intervals & auto-expanding storage */
   updateSchedule: z
     .object({
-      refreshIntervalMinutes: z.number().int().min(5).max(1440),
+      refreshIntervalMinutes: z.number().int().min(5).max(1440).optional(),
+      vnwIntervalMinutes: z.number().int().min(5).max(1440).optional(),
+      firecrawlIntervalMinutes: z.number().int().min(30).max(1440).optional(),
       autoRefreshEnabled: z.boolean().default(true),
+      autoExpandStorage: z.boolean().optional().default(true),
     })
     .optional(),
 });
+
+async function executeScheduledDualTierSync(vietnamWorksPages: number) {
+  const schedule = await getCloudSyncScheduleState();
+  const hydrated = await ensureJobStoreHydratedFromCloud();
+
+  const duePlatforms: SyncablePlatformCode[] = [];
+  const runVnw = !schedule || schedule.vnwIsDue || hydrated.jobs.length === 0;
+  const runFirecrawl =
+    !schedule || schedule.firecrawlIsDue || hydrated.jobs.length === 0;
+
+  if (runVnw) duePlatforms.push('VIETNAMWORKS');
+  if (runFirecrawl) duePlatforms.push(...FIRECRAWL_PORTALS);
+
+  if (duePlatforms.length === 0) {
+    return {
+      skipped: true as const,
+      reason: 'SCHEDULE_NOT_DUE',
+      schedule,
+      totalJobsInDatabase: hydrated.jobs.length,
+    };
+  }
+
+  const report = await syncRealtimePlatformFeeds({
+    platforms: duePlatforms,
+    probeNetwork: true,
+    vietnamWorksPages,
+  });
+
+  if (runVnw && runFirecrawl) {
+    await markCloudTierSynced('ALL', {
+      newJobsInserted: report.newJobsInserted,
+      duplicatesSkipped: report.duplicatesSkipped,
+    });
+  } else if (runVnw) {
+    await markCloudTierSynced('VIETNAMWORKS', {
+      newJobsInserted: report.newJobsInserted,
+      duplicatesSkipped: report.duplicatesSkipped,
+    });
+  } else if (runFirecrawl) {
+    await markCloudTierSynced('FIRECRAWL_PORTALS', {
+      newJobsInserted: report.newJobsInserted,
+      duplicatesSkipped: report.duplicatesSkipped,
+    });
+  }
+
+  const updatedSchedule = await getCloudSyncScheduleState();
+  return {
+    skipped: false as const,
+    report,
+    schedule: updatedSchedule,
+    ranTiers: {
+      vietnamWorks: runVnw,
+      firecrawlPortals: runFirecrawl,
+    },
+  };
+}
 
 export async function GET(request: NextRequest) {
   const state = await ensureJobStoreHydratedFromCloud();
   const schedule = await getCloudSyncScheduleState();
 
-  // Support Vercel Cron (`GET /api/jobs/realtime-sync?cron=1`) for automatic scheduled background refresh
+  // Support external/GitHub Actions Cron (`GET /api/jobs/realtime-sync?cron=1`)
+  // Automatically enforces 5-min VietnamWorks rule & 3-hour Firecrawl (TopCV/YBOX/JobsGO/Upzi) rule
   const isCronTrigger = request.nextUrl.searchParams.get('cron') === '1';
   if (isCronTrigger) {
-    const report = await syncRealtimePlatformFeeds({
-      probeNetwork: true,
-      vietnamWorksPages: 4,
-    });
+    const result = await executeScheduledDualTierSync(2);
+    if (result.skipped) {
+      return NextResponse.json({
+        success: true,
+        cronTriggered: true,
+        skipped: true,
+        reason: result.reason,
+        data: {
+          totalJobsInDatabase: result.totalJobsInDatabase,
+          schedule: result.schedule,
+        },
+      });
+    }
     return NextResponse.json({
       success: true,
       cronTriggered: true,
-      data: report,
+      ranTiers: result.ranTiers,
+      data: {
+        ...result.report,
+        schedule: result.schedule,
+      },
     });
   }
 
@@ -68,6 +156,7 @@ export async function GET(request: NextRequest) {
     };
   });
 
+  const nowIso = new Date().toISOString();
   return NextResponse.json({
     success: true,
     data: {
@@ -76,11 +165,23 @@ export async function GET(request: NextRequest) {
       lastUpdatedAt: schedule?.lastSyncedAt || state.lastUpdatedAt,
       schedule: schedule ?? {
         lastSyncedAt: state.lastUpdatedAt,
-        refreshIntervalMinutes: 30,
+        refreshIntervalMinutes: 5,
         autoRefreshEnabled: true,
         totalJobsCount: state.jobs.length,
         isDueForRefresh: false,
-        nextRefreshAt: new Date(Date.now() + 30 * 60_000).toISOString(),
+        nextRefreshAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+        vnwIntervalMinutes: 5,
+        vnwLastSyncedAt: nowIso,
+        vnwIsDue: false,
+        vnwNextRefreshAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+        firecrawlIntervalMinutes: 180,
+        firecrawlLastSyncedAt: nowIso,
+        firecrawlIsDue: false,
+        firecrawlNextRefreshAt: new Date(
+          Date.now() + 180 * 60_000
+        ).toISOString(),
+        autoExpandStorage: true,
+        currentCapacityLimit: 50000,
       },
     },
   });
@@ -94,7 +195,7 @@ export async function POST(request: NextRequest) {
     const rateLimited = enforceApiRateLimit({
       request,
       scope: 'jobs-realtime-sync',
-      maxRequests: 15,
+      maxRequests: 20,
     });
     if (rateLimited) return rateLimited;
 
@@ -107,7 +208,7 @@ export async function POST(request: NextRequest) {
 
     const parsed = RealtimeSyncBodySchema.safeParse(body);
 
-    // Handle Admin schedule update (refreshIntervalMinutes & autoRefreshEnabled)
+    // Handle Admin dual-schedule update
     if (parsed.success && parsed.data.updateSchedule) {
       const userCtx = await resolveRequestUserContext();
       if (userCtx.isSupabaseAuthenticated && !userCtx.isAdmin) {
@@ -134,34 +235,40 @@ export async function POST(request: NextRequest) {
     }
 
     const onlyIfDue = parsed.success ? parsed.data.onlyIfDue : false;
+    const vietnamWorksPages = parsed.success
+      ? parsed.data.vietnamWorksPages
+      : 2;
+
     if (onlyIfDue) {
-      const schedule = await getCloudSyncScheduleState();
-      const hydrated = await ensureJobStoreHydratedFromCloud();
-      if (
-        schedule &&
-        hydrated.jobs.length > 0 &&
-        !schedule.isDueForRefresh
-      ) {
+      const result = await executeScheduledDualTierSync(vietnamWorksPages);
+      if (result.skipped) {
         return NextResponse.json({
           success: true,
           skipped: true,
-          reason: 'SCHEDULE_NOT_DUE',
+          reason: result.reason,
           data: {
-            syncedAt: schedule.lastSyncedAt,
-            totalJobsInDatabase: hydrated.jobs.length,
+            syncedAt: result.schedule?.lastSyncedAt ?? new Date().toISOString(),
+            totalJobsInDatabase: result.totalJobsInDatabase,
             newJobsInserted: 0,
             duplicatesSkipped: 0,
             platforms: [],
-            schedule,
+            schedule: result.schedule,
           },
         });
       }
+
+      return NextResponse.json({
+        success: true,
+        ranTiers: result.ranTiers,
+        data: {
+          ...result.report,
+          schedule: result.schedule,
+        },
+      });
     }
 
+    // Manual forced sync
     const platforms = parsed.success ? parsed.data.platforms : undefined;
-    const vietnamWorksPages = parsed.success
-      ? parsed.data.vietnamWorksPages
-      : 4;
     const vietnamWorksStartPage = parsed.success
       ? parsed.data.vietnamWorksStartPage
       : 0;
@@ -176,6 +283,19 @@ export async function POST(request: NextRequest) {
       vietnamWorksStartPage,
       vietnamWorksQuery,
     });
+
+    const syncedVnw =
+      !platforms || platforms.includes('VIETNAMWORKS');
+    const syncedFc =
+      !platforms ||
+      platforms.some((p) => FIRECRAWL_PORTALS.includes(p));
+    if (syncedVnw && syncedFc) {
+      await markCloudTierSynced('ALL');
+    } else if (syncedVnw) {
+      await markCloudTierSynced('VIETNAMWORKS');
+    } else if (syncedFc) {
+      await markCloudTierSynced('FIRECRAWL_PORTALS');
+    }
 
     const updatedSchedule = await getCloudSyncScheduleState();
 
