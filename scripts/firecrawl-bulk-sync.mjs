@@ -565,6 +565,76 @@ function parseUpziMarkdown(md, pageNum) {
   return jobs;
 }
 
+function parseJobsGoMarkdown(md) {
+  const jobs = [];
+  const blocks = md.split(/\n(?=###\s+)/);
+  for (const block of blocks) {
+    const titleMatch = block.match(
+      /^###\s+\[([^\]]{3,240})\]\((https:\/\/jobsgo\.vn\/viec-lam\/[^)\s]+)(?:\s+"[^"]*")?\)/
+    );
+    if (!titleMatch) continue;
+
+    const rawTitle = titleMatch[1]
+      .replace(/^(?:GẤP|HOT|MỚI|URGENT)\s+/i, '')
+      .replace(/\\([\[\]|*])/g, '$1')
+      .trim();
+    const cleanUrl = titleMatch[2].replace(/\\#/g, '#').split('#')[0];
+
+    const compMatch = block.match(
+      /\[([^\]]{2,180})\]\(https:\/\/jobsgo\.vn\/(?:tuyen-dung|brand)\/[^)\s]+(?:\s+"[^"]*")?\)/
+    );
+    const companyName = compMatch
+      ? compMatch[1].trim()
+      : 'Doanh nghiệp trên JobsGO';
+
+    const lines = block
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    // Format: "15 - 20 triệu VNĐ\|Hà Nội" or "Thỏa thuận\|Hồ Chí Minh"
+    const salLocLine = lines.find((l) => l.includes('\\|') || l.includes('|')) || '';
+    const [salaryPart = 'Thỏa thuận', locPart = 'TP. Hồ Chí Minh'] = salLocLine
+      .split(/\\?\|/)
+      .map((s) => s.trim());
+
+    const empLine =
+      lines.find((l) => /^(full-time|part-time|thời vụ|remote|intern|thực tập)/i.test(l)) || '';
+    const expLine =
+      lines.find((l) =>
+        /^(không yêu cầu|dưới 1 năm|\d+\s*-\s*\d+\s*năm|\d+\s*năm|trên\s*\d+\s*năm)$/i.test(l)
+      ) || '';
+    const postedLine =
+      lines.find((l) => /^\d+\s*(phút|giờ|ngày|tuần)\s*trước$/i.test(l)) || '';
+
+    const employmentType = /part-time/i.test(empLine)
+      ? 'PART_TIME'
+      : /thực tập|intern/i.test(`${empLine} ${rawTitle}`)
+      ? 'INTERNSHIP'
+      : /thời vụ|contract/i.test(empLine)
+      ? 'CONTRACT'
+      : 'FULL_TIME';
+
+    jobs.push(
+      buildEnrichedJob({
+        sourceCode: 'JOBSGO',
+        sourceName: 'JobsGO',
+        title: rawTitle,
+        companyName,
+        salaryRaw: salaryPart || 'Thỏa thuận',
+        locationRaw: locPart || 'TP. Hồ Chí Minh',
+        workModeRaw: /remote/i.test(empLine) ? 'Remote' : 'On-site',
+        expRaw: expLine,
+        postedRaw: postedLine,
+        employmentType,
+        originalUrl: cleanUrl,
+        description: `${rawTitle} tại ${companyName}. Địa điểm: ${locPart}. Mức lương: ${salaryPart}. Hình thức: ${empLine || 'Full-time'}. Kinh nghiệm: ${expLine || 'Theo mô tả JD'}. Nguồn: JobsGO.vn.`,
+      })
+    );
+  }
+  return jobs;
+}
+
 // 5. Sequential Runner (fast 0ms on cache hits, 6.2s polite pacing on live scrapes)
 async function scrapePagesBatch(pageTasks) {
   const results = [];
@@ -597,15 +667,18 @@ async function upsertToSupabase(jobs, sourceSummary) {
 }
 
 async function main() {
-  const TOPCV_PAGES = Number(process.env.TOPCV_PAGES || 25);
-  const UPZI_PAGES = Number(process.env.UPZI_PAGES || 30);
-  const YBOX_PAGES = Number(process.env.YBOX_PAGES || 20);
+  const TOPCV_PAGES = Number(process.env.TOPCV_PAGES ?? 25);
+  const UPZI_PAGES = Number(process.env.UPZI_PAGES ?? 30);
+  const YBOX_PAGES = Number(process.env.YBOX_PAGES ?? 20);
+  const JOBSGO_PAGES = Number(process.env.JOBSGO_PAGES ?? 25);
 
   console.log(`=== FIRECRAWL BULK SYNC STARTING ===`);
-  console.log(`Targets: TopCV (${TOPCV_PAGES} pages), Upzi (${UPZI_PAGES} pages), YBOX (${YBOX_PAGES} pages)`);
+  console.log(
+    `Targets: TopCV (${TOPCV_PAGES}p), Upzi (${UPZI_PAGES}p), YBOX (${YBOX_PAGES}p), JobsGO (${JOBSGO_PAGES}p)`
+  );
 
   const allCollected = new Map();
-  const stats = { TOPCV: 0, UPZI: 0, YBOX: 0 };
+  const stats = { TOPCV: 0, UPZI: 0, YBOX: 0, JOBSGO: 0 };
 
   // --- A. TOPCV.VN ---
   console.log(`\n[1/3] Scraping TopCV.vn (${TOPCV_PAGES} pages)...`);
@@ -679,11 +752,39 @@ async function main() {
     }
   }
 
+  // --- D. JOBSGO.VN ---
+  if (JOBSGO_PAGES > 0) {
+    console.log(`\n[4/4] Scraping JobsGO.vn (${JOBSGO_PAGES} pages)...`);
+    const jobsgoTasks = Array.from({ length: JOBSGO_PAGES }, (_, idx) => {
+      const p = idx + 1;
+      const url =
+        p === 1
+          ? 'https://jobsgo.vn/viec-lam.html'
+          : `https://jobsgo.vn/viec-lam.html?page=${p}`;
+      return async () => {
+        const md = await firecrawlScrapeMarkdown(url, `jobsgo-p${p}.md`);
+        const parsed = parseJobsGoMarkdown(md);
+        console.log(`  JobsGO page ${p}: ${parsed.length} jobs`);
+        return parsed;
+      };
+    });
+    const jobsgoBatches = await scrapePagesBatch(jobsgoTasks);
+    for (const list of jobsgoBatches) {
+      for (const j of list) {
+        if (!allCollected.has(j.dedup_signature)) {
+          allCollected.set(j.dedup_signature, j);
+          stats.JOBSGO++;
+        }
+      }
+    }
+  }
+
   const uniqueJobs = Array.from(allCollected.values());
   console.log(`\n=== SCRAPE SUMMARY ===`);
-  console.log(`Unique TopCV: ${stats.TOPCV}`);
-  console.log(`Unique Upzi:  ${stats.UPZI}`);
-  console.log(`Unique YBOX:  ${stats.YBOX}`);
+  console.log(`Unique TopCV:  ${stats.TOPCV}`);
+  console.log(`Unique Upzi:   ${stats.UPZI}`);
+  console.log(`Unique YBOX:   ${stats.YBOX}`);
+  console.log(`Unique JobsGO: ${stats.JOBSGO}`);
   console.log(`Total Unique Scraped: ${uniqueJobs.length}`);
 
   if (uniqueJobs.length > 0) {
