@@ -20,11 +20,15 @@ const NOISE_BRACKET_PATTERNS = [
 export function detectSeniorityFromText(text: string): SeniorityLevel {
   const lower = text.toLowerCase();
 
-  if (/\b(?:director|giám\s*đốc|head\s*of|vp|c-level|cto|cfo)\b/i.test(lower)) {
+  if (
+    /(?:^|[^\p{L}\p{N}])(?:director|giám\s*đốc|head\s*of|vp|c-level|cto|cfo|ceo|coo)(?:$|[^\p{L}\p{N}])/iu.test(
+      lower
+    )
+  ) {
     return 'DIRECTOR';
   }
   if (
-    /\b(?:manager|trưởng\s*phòng|quản\s*lý|engineering\s*manager|product\s*manager\s*lead)\b/i.test(
+    /(?:^|[^\p{L}\p{N}])(?:trưởng\s*phòng|engineering\s*manager|product\s*manager|project\s*manager|hr\s*manager|finance\s*manager|sales\s*manager|marketing\s*manager|operations\s*manager|general\s*manager|branch\s*manager|store\s*manager|manager)(?:$|[^\p{L}\p{N}])/iu.test(
       lower
     ) &&
     !/account\s*manager/i.test(lower)
@@ -32,25 +36,41 @@ export function detectSeniorityFromText(text: string): SeniorityLevel {
     return 'MANAGER';
   }
   if (
-    /\b(?:tech\s*lead|team\s*lead|leader|trưởng\s*nhóm|principal|architect|staff)\b/i.test(
+    /(?:^|[^\p{L}\p{N}])(?:tech\s*lead|team\s*lead|team\s*leader|leader|trưởng\s*nhóm|principal|architect|staff\s+(?:engineer|developer|architect|scientist|designer)|supervisor)(?:$|[^\p{L}\p{N}])/iu.test(
       lower
     )
   ) {
     return 'LEAD';
   }
-  if (/\b(?:senior|sr\.?|cao\s*cấp|chuyên\s*gia)\b/i.test(lower)) {
+  if (
+    /(?:^|[^\p{L}\p{N}])(?:senior|sr\.?|cao\s*cấp|chuyên\s*gia)(?:$|[^\p{L}\p{N}])/iu.test(
+      lower
+    )
+  ) {
     return 'SENIOR';
   }
-  if (/\b(?:middle|mid-level|mid\b|chuyên\s*viên\s*chính)\b/i.test(lower)) {
+  if (
+    /(?:^|[^\p{L}\p{N}])(?:middle|mid-level|mid\s+level|chuyên\s*viên\s*chính)(?:$|[^\p{L}\p{N}])/iu.test(
+      lower
+    )
+  ) {
     return 'MIDDLE';
   }
-  if (/\b(?:junior|jr\.?)\b/i.test(lower)) {
+  if (/(?:^|[^\p{L}\p{N}])(?:junior|jr\.?)(?:$|[^\p{L}\p{N}])/iu.test(lower)) {
     return 'JUNIOR';
   }
-  if (/\b(?:fresher|mới\s*tốt\s*nghiệp|entry[\s-]*level)\b/i.test(lower)) {
+  if (
+    /(?:^|[^\p{L}\p{N}])(?:fresher|mới\s*tốt\s*nghiệp|entry[\s-]*level)(?:$|[^\p{L}\p{N}])/iu.test(
+      lower
+    )
+  ) {
     return 'FRESHER';
   }
-  if (/\b(?:intern|internship|thực\s*tập\s*sinh|tts)\b/i.test(lower)) {
+  if (
+    /(?:^|[^\p{L}\p{N}])(?:intern|internship|thực\s*tập\s*sinh|thực\s*tập|tts)(?:$|[^\p{L}\p{N}])/iu.test(
+      lower
+    )
+  ) {
     return 'INTERN';
   }
 

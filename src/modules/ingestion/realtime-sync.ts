@@ -30,6 +30,14 @@ import {
   fetchLiveFirecrawlPortal,
   type FirecrawlPortalCode,
 } from '@/modules/ingestion/firecrawl-live-connector';
+import {
+  extractEducationLevelFromText,
+  extractEmploymentTypeFromText,
+  extractExperienceYearsFromText,
+  extractVerifiedCanonicalSkillsFromProse,
+  extractWorkModeFromText,
+} from '@/modules/ingestion/jd-sanitizer';
+import { detectSeniorityFromText } from '@/modules/ingestion/title-normalizer';
 import type { RawJobImportRow } from '@/modules/ingestion/csv-parser';
 
 export interface PlatformSyncStatus {
@@ -177,19 +185,19 @@ export async function fetchLiveVietnamWorksApiJobs(params?: {
           locObj?.cityNameVI ||
           locObj?.cityName ||
           locObj?.address ||
-          'TP. Hồ Chí Minh';
+          null;
 
         const indObj = item.industriesV3?.[0];
         const industry =
           indObj?.industryV3NameVI ||
           indObj?.industryV3Name ||
           item.industries?.[0]?.industryNameVI ||
-          'Công nghệ thông tin & Phần mềm';
+          null;
 
         const category =
           item.jobFunction?.parentNameVI ||
           item.jobFunction?.parentName ||
-          'Chuyên môn chung';
+          null;
 
         let salaryStr = item.prettySalary || 'Thương lượng';
         if (
@@ -216,6 +224,14 @@ export async function fetchLiveVietnamWorksApiJobs(params?: {
           .filter((b) => b.length > 0)
           .join('; ');
 
+        const fullBodyForExtract = `${title}\n${desc}\n${reqText}`;
+        const expFromBody = extractExperienceYearsFromText(fullBodyForExtract);
+        const expYears =
+          typeof item.yearsOfExperience === 'number' &&
+          item.yearsOfExperience > 0
+            ? item.yearsOfExperience
+            : expFromBody.minYears;
+
         rows.push({
           externalId: `VNW-${item.jobId}`,
           title,
@@ -223,19 +239,13 @@ export async function fetchLiveVietnamWorksApiJobs(params?: {
           industry,
           category,
           location,
-          workMode: /remote|từ xa/i.test(`${title} ${desc}`)
-            ? 'REMOTE'
-            : /hybrid/i.test(desc)
-            ? 'HYBRID'
-            : 'ONSITE',
+          workMode: extractWorkModeFromText(`${title}\n${desc}\n${location ?? ''}`),
           salary: salaryStr,
-          experienceYears:
-            typeof item.yearsOfExperience === 'number'
-              ? item.yearsOfExperience
-              : null,
-          seniority: item.jobLevelVI || item.jobLevel || null,
-          educationLevel: 'BACHELOR',
-          employmentType: 'FULL_TIME',
+          experienceYears: expYears,
+          seniority:
+            item.jobLevelVI || item.jobLevel || detectSeniorityFromText(title),
+          educationLevel: extractEducationLevelFromText(fullBodyForExtract),
+          employmentType: extractEmploymentTypeFromText(fullBodyForExtract),
           skills: skillsList.join(', '),
           description: desc.slice(0, 3500),
           requirements: reqText ? reqText.slice(0, 2500) : null,
@@ -278,26 +288,28 @@ interface YboxPostNode {
 }
 
 function parseYboxTitleMetadata(rawTitle: string): {
-  location: string;
+  location: string | null;
   companyName: string;
   roleTitle: string;
-  employmentType: 'FULL_TIME' | 'PART_TIME' | 'INTERNSHIP';
+  employmentType: 'FULL_TIME' | 'PART_TIME' | 'INTERNSHIP' | 'UNSPECIFIED';
 } {
   let cleaned = stripHtmlTags(rawTitle);
-  let location = 'TP. Hồ Chí Minh';
+  let location: string | null = null;
 
   // Extract bracketed location prefix e.g. "[HCM]", "[HN]", "[HN/HCM/Đà Nẵng]"
   const locBracket = cleaned.match(/^\s*\[([^\]]+)\]\s*/);
   if (locBracket?.[1]) {
     const locTag = locBracket[1];
     if (/hn|hà nội/i.test(locTag)) location = 'Hà Nội';
+    else if (/hcm|hồ chí minh|sài gòn/i.test(locTag))
+      location = 'TP. Hồ Chí Minh';
     else if (/đà nẵng|đn/i.test(locTag)) location = 'Đà Nẵng';
     else if (/hải phòng/i.test(locTag)) location = 'Hải Phòng';
     else if (/bắc ninh/i.test(locTag)) location = 'Bắc Ninh';
     else if (/bình dương/i.test(locTag)) location = 'Bình Dương';
     else if (/online|remote|từ xa/i.test(locTag))
       location = 'Làm việc từ xa (Remote)';
-    else location = 'TP. Hồ Chí Minh';
+    else if (/toàn quốc|all/i.test(locTag)) location = 'Toàn quốc';
 
     cleaned = cleaned.replace(/^\s*\[[^\]]+\]\s*/, '').trim();
   }
@@ -318,12 +330,17 @@ function parseYboxTitleMetadata(rawTitle: string): {
     }
   }
 
-  const employmentType: 'FULL_TIME' | 'PART_TIME' | 'INTERNSHIP' =
-    /thực tập|intern/i.test(cleaned)
-      ? 'INTERNSHIP'
-      : /part[\s-]*time|bán thời gian/i.test(cleaned)
-      ? 'PART_TIME'
-      : 'FULL_TIME';
+  const employmentType:
+    | 'FULL_TIME'
+    | 'PART_TIME'
+    | 'INTERNSHIP'
+    | 'UNSPECIFIED' = /thực tập|intern/i.test(roleTitle)
+    ? 'INTERNSHIP'
+    : /part[\s-]*time|bán thời gian/i.test(roleTitle)
+    ? 'PART_TIME'
+    : /full[\s-]*time|toàn thời gian/i.test(roleTitle)
+    ? 'FULL_TIME'
+    : 'UNSPECIFIED';
 
   return {
     location,
@@ -424,29 +441,11 @@ export async function fetchLiveYboxPublicJobs(): Promise<{
           ? meta.companyName
           : post.publisher?.fullName?.trim() || meta.companyName;
 
-      const fullDesc = `${post.title}. ${summaryClean}`;
-      const inferredSkills: string[] = [];
-      if (/marketing|content|digital|truyền thông|pr/i.test(fullDesc))
-        inferredSkills.push('Digital Marketing');
-      if (/seo|sem/i.test(fullDesc)) inferredSkills.push('SEO / SEM');
-      if (/kế toán|kiểm toán|tài chính|thuế|finance|audit/i.test(fullDesc))
-        inferredSkills.push('Kế toán VAS / IFRS', 'Financial Modeling');
-      if (/kinh doanh|sales|b2b|khách hàng/i.test(fullDesc))
-        inferredSkills.push('B2B Sales & Account Management');
-      if (/data|phân tích dữ liệu|bi\b/i.test(fullDesc))
-        inferredSkills.push('Data Analysis', 'SQL');
-      if (/it|công nghệ thông tin|lập trình|software|developer/i.test(fullDesc))
-        inferredSkills.push('JavaScript', 'Python');
-      if (/cung ứng|logistics|supply chain|mua hàng/i.test(fullDesc))
-        inferredSkills.push('Supply Chain & Logistics');
-      if (/tiếng anh|english|ielts|다국적|mnc|global/i.test(fullDesc))
-        inferredSkills.push('Tiếng Anh Giao tiếp & Chuyên ngành');
-      if (inferredSkills.length === 0) {
-        inferredSkills.push(
-          'Giao tiếp & Quản lý Các bên liên quan',
-          'Tư duy Giải quyết Vấn đề (Problem Solving)'
-        );
-      }
+      const cleanCorpus = `${meta.roleTitle}\n${summaryClean}`;
+      const verifiedSkills = extractVerifiedCanonicalSkillsFromProse(
+        cleanCorpus
+      ).map((s) => s.canonicalName);
+      const expFromText = extractExperienceYearsFromText(cleanCorpus);
 
       const urlPath = post.slug
         ? `https://ybox.vn/tuyen-dung/${post.slug}-${post._id}`
@@ -456,32 +455,23 @@ export async function fetchLiveYboxPublicJobs(): Promise<{
         externalId: `YBOX-${post._id}`,
         title: meta.roleTitle,
         companyName: companyFinal,
-        industry:
-          /kế toán|ngân hàng|tài chính|bank|audit/i.test(fullDesc)
-            ? 'Tài chính - Ngân hàng & Đầu tư'
-            : /công nghệ thông tin|\bit\b|phần mềm|tech/i.test(fullDesc)
-            ? 'Công nghệ thông tin & Phần mềm'
-            : /cung ứng|logistics|sản xuất/i.test(fullDesc)
-            ? 'Sản xuất, Chuỗi cung ứng & Logistics'
-            : 'Marketing, Truyền thông & Thương mại điện tử',
-        category: 'Fresh Graduate & Youth Career',
+        industry: null,
+        category: null,
         location: meta.location,
-        workMode:
-          meta.location === 'Làm việc từ xa (Remote)' ? 'REMOTE' : 'ONSITE',
+        workMode: extractWorkModeFromText(`${post.title}\n${summaryClean}`),
         salary: 'Thỏa thuận',
-        experienceYears:
-          meta.employmentType === 'INTERNSHIP' ? 0 : 0.5,
-        seniority:
-          meta.employmentType === 'INTERNSHIP' ? 'INTERN' : 'FRESHER',
-        educationLevel: 'BACHELOR',
+        experienceYears: expFromText.minYears,
+        seniority: detectSeniorityFromText(meta.roleTitle),
+        educationLevel: extractEducationLevelFromText(cleanCorpus),
         employmentType: meta.employmentType,
-        skills: inferredSkills.join(', '),
+        skills: verifiedSkills.join(', '),
         description:
-          summaryClean.length >= 20
-            ? `${post.title}\n\n${summaryClean}`
-            : `${post.title} — Cơ hội nghề nghiệp trực tiếp từ cổng tuyển dụng YBOX.vn.`,
-        requirements:
-          'Dành cho sinh viên năm cuối, sinh viên mới tốt nghiệp (Fresh Graduates) hoặc ứng viên trẻ theo tiêu chuẩn tuyển dụng trên YBOX.vn.',
+          summaryClean.length >= 25
+            ? summaryClean
+            : meta.roleTitle.length >= 10
+            ? meta.roleTitle
+            : post.title,
+        requirements: null,
         benefits: null,
         postedDate:
           post.publishedAt && !Number.isNaN(Date.parse(post.publishedAt))

@@ -22,6 +22,13 @@ import {
 } from '@/modules/skills/skill-normalizer';
 import { normalizeSalary } from '@/modules/ingestion/salary-normalizer';
 import { detectSeniorityFromText } from '@/modules/ingestion/title-normalizer';
+import {
+  stripScraperBoilerplate,
+  matchSkillTermInProse,
+  isKnownFalsePositiveSkillForText,
+  extractEducationLevelFromText,
+  extractExperienceYearsFromText,
+} from '@/modules/ingestion/jd-sanitizer';
 import type { EnrichedJobPosting } from '@/modules/ingestion/pipeline';
 import { getServerConfig } from '@/lib/config/env';
 
@@ -123,7 +130,14 @@ export const JDAnalysisOutputSchema = z.object({
   ),
   employmentType: AttributedFieldSchema(
     z
-      .enum(['FULL_TIME', 'PART_TIME', 'CONTRACT', 'INTERNSHIP', 'FREELANCE'])
+      .enum([
+        'FULL_TIME',
+        'PART_TIME',
+        'CONTRACT',
+        'INTERNSHIP',
+        'FREELANCE',
+        'UNSPECIFIED',
+      ])
       .nullable()
   ),
 });
@@ -240,9 +254,9 @@ function splitIntoSentences(text: string | null | undefined): string[] {
       '$1\n'
     );
   return cleaned
-    .split(/[\n.;•]+/)
-    .map((s) => s.replace(/^[-*+•●▪]\s*/, '').trim())
-    .filter((s) => s.length >= 6);
+    .split(/(?:\n+|;\s*|\s*•\s*|\.\s+(?=[A-ZÀ-Ỹ0-9]))/g)
+    .map((s) => s.replace(/^[-*+•●▪]\s*/, '').replace(/\.$/, '').trim())
+    .filter((s) => s.length >= 8);
 }
 
 /**
@@ -252,20 +266,33 @@ function splitIntoSentences(text: string | null | undefined): string[] {
 export function runStructuredJdExtraction(
   job: EnrichedJobPosting
 ): JDAnalysisOutput {
-  const descClean = preprocessUntrustedJdText(job.original_description);
-  const reqClean = preprocessUntrustedJdText(job.requirements_text ?? '');
-  const benClean = preprocessUntrustedJdText(job.benefits_text ?? '');
-  const combinedCorpus = `${job.original_title}\n${descClean}\n${reqClean}\n${benClean}`;
+  const descStripped = stripScraperBoilerplate(
+    job.original_description,
+    job.original_title
+  );
+  const reqStripped = stripScraperBoilerplate(
+    job.requirements_text,
+    job.original_title
+  );
+  const benStripped = stripScraperBoilerplate(
+    job.benefits_text,
+    job.original_title
+  );
+
+  const descClean = preprocessUntrustedJdText(descStripped);
+  const reqClean = preprocessUntrustedJdText(reqStripped);
+  const benClean = preprocessUntrustedJdText(benStripped);
+  const realBodyCorpus = `${descClean}\n${reqClean}\n${benClean}`.trim();
   const allSentences = [
     ...splitIntoSentences(descClean),
     ...splitIntoSentences(reqClean),
   ];
 
-  // 1. Seniority (Extracted from title/requirements if explicit keyword exists, else Inferred from experience years)
+  // 1. Seniority (Strictly extracted from title/requirements; UNSPECIFIED if absent)
   const titleSeniority = detectSeniorityFromText(job.original_title);
   const reqSeniority = detectSeniorityFromText(reqClean);
-  let seniorityValue = job.seniority_level as JDAnalysisOutput['seniority']['value'];
-  let senioritySource: 'EXTRACTED' | 'INFERRED' | 'NOT_FOUND' = 'INFERRED';
+  let seniorityValue: JDAnalysisOutput['seniority']['value'] = 'UNSPECIFIED';
+  let senioritySource: 'EXTRACTED' | 'INFERRED' | 'NOT_FOUND' = 'NOT_FOUND';
   let seniorityEvidence: string | null = null;
 
   if (titleSeniority !== 'UNSPECIFIED') {
@@ -279,82 +306,113 @@ export function runStructuredJdExtraction(
       allSentences.find(
         (s) => detectSeniorityFromText(s) !== 'UNSPECIFIED'
       ) ?? null;
-  } else if (job.experience_min_years !== null) {
-    senioritySource = 'INFERRED';
-    seniorityEvidence = `Suy luận từ số năm kinh nghiệm yêu cầu (${job.experience_min_years} năm)`;
   } else {
+    seniorityValue = 'UNSPECIFIED';
     senioritySource = 'NOT_FOUND';
+    seniorityEvidence = null;
   }
 
-  // 2. Experience Requirements (Zero-Hallucination: null if not mentioned)
-  const expMatch = combinedCorpus.match(
-    /(?:tối thiểu|ít nhất|từ|có|trên)?\s*(\d+(?:[.,]\d+)?)\s*(?:-\s*(\d+(?:[.,]\d+)?))?\s*\+?\s*năm\s+kinh\s+nghiệm/i
+  // 2. Experience Requirements (Zero-Hallucination: null if not mentioned in JD)
+  const expFromText = extractExperienceYearsFromText(
+    `${job.original_title}\n${descClean}\n${reqClean}`
   );
-  let expMin: number | null = job.experience_min_years;
+  let expMin: number | null = null;
   let expMax: number | null = null;
   let expSource: 'EXTRACTED' | 'INFERRED' | 'NOT_FOUND' = 'NOT_FOUND';
   let expEvidence: string | null = null;
 
-  if (expMatch) {
-    expMin = Number(expMatch[1]!.replace(',', '.'));
-    expMax = expMatch[2] ? Number(expMatch[2].replace(',', '.')) : null;
+  if (expFromText.minYears !== null) {
+    expMin = expFromText.minYears;
+    expMax = expFromText.maxYears;
     expSource = 'EXTRACTED';
     expEvidence =
-      allSentences.find((s) => /năm\s+kinh\s+nghiệm/i.test(s)) ?? expMatch[0];
-  } else if (job.experience_min_years !== null) {
+      allSentences.find((s) =>
+        /kinh\s*nghiệm|years?\s+(?:of\s+)?.*experience/i.test(s)
+      ) ?? expFromText.evidence;
+  } else if (
+    job.experience_min_years !== null &&
+    job.experience_min_years > 0 &&
+    job.source_code === 'VIETNAMWORKS'
+  ) {
     expMin = job.experience_min_years;
     expSource = 'EXTRACTED';
-    expEvidence = `Yêu cầu kinh nghiệm: từ ${job.experience_min_years} năm`;
+    expEvidence = `Thông số từ API nguồn ${job.source_name}: ${job.experience_min_years} năm`;
+  } else if (
+    job.experience_min_years !== null &&
+    job.source_code !== 'YBOX' &&
+    job.source_code !== 'TOPCV' &&
+    job.source_code !== 'JOBSGO' &&
+    job.source_code !== 'UPZI'
+  ) {
+    expMin = job.experience_min_years;
+    expSource = 'EXTRACTED';
+    expEvidence = `Yêu cầu kinh nghiệm công bố: ${job.experience_min_years} năm`;
   }
 
-  // 3. Education Requirements (Zero-Hallucination: null if not mentioned in JD)
+  // 3. Education Requirements (Zero-Hallucination: UNSPECIFIED if not mentioned in JD)
   const eduEvidenceLine = allSentences.find((s) =>
-    /tốt\s*nghiệp|đại\s*học|cử\s*nhân|kỹ\s*sư|thạc\s*sĩ|tiến\s*sĩ|cao\s*đẳng|bachelor|master|degree/i.test(
+    /tốt\s*nghiệp|đại\s*học|cử\s*nhân|kỹ\s*sư|thạc\s*sĩ|tiến\s*sĩ|cao\s*đẳng|thpt|trung\s*học|bachelor|master|degree|college/i.test(
       s
     )
   );
-  const eduLevel = eduEvidenceLine ? job.education_level : null;
-  const eduSource: 'EXTRACTED' | 'INFERRED' | 'NOT_FOUND' = eduEvidenceLine
-    ? 'EXTRACTED'
-    : 'NOT_FOUND';
+  const extractedEdu = extractEducationLevelFromText(realBodyCorpus);
+  const eduLevel: JDAnalysisOutput['educationRequirements']['level'] =
+    extractedEdu !== 'UNSPECIFIED'
+      ? extractedEdu
+      : eduEvidenceLine && job.education_level !== 'UNSPECIFIED'
+      ? job.education_level
+      : null;
+  const eduSource: 'EXTRACTED' | 'INFERRED' | 'NOT_FOUND' =
+    eduLevel !== null ? 'EXTRACTED' : 'NOT_FOUND';
 
-  // 4. Extract & Classify Skills (Technical vs Soft, Required vs Preferred, Extracted vs Inferred)
+  // 4. Extract & Classify Skills (Strict Unicode word boundaries, ZERO false positives)
   const extractedSkillsMap = new Map<string, ExtractedSkillItem>();
 
-  // First: Scan text for canonical skills & aliases with exact evidence sentence
+  // First: Scan real JD sentences (and clean job title without "[Company] Tuyển Dụng" noise)
+  const titleForSkills = job.original_title
+    .replace(/^\[[^\]]+\]\s*/, '')
+    .replace(/^.*?\btuyển\s+dụng\b\s*/i, '')
+    .trim();
+  const skillScanCorpus = `${titleForSkills}\n${realBodyCorpus}`;
+
   for (const canonical of CANONICAL_SKILLS_DICTIONARY) {
     const terms = [canonical.canonicalName, ...canonical.aliases];
     let matchedQuote: string | null = null;
 
     for (const sentence of allSentences) {
-      const lowerSent = sentence.toLowerCase();
-      if (
-        terms.some((term) => {
-          const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-          return new RegExp(
-            `(?:^|[^a-zA-Z0-9])${escaped}(?:$|[^a-zA-Z0-9])`,
-            'i'
-          ).test(lowerSent);
-        })
-      ) {
+      if (terms.some((term) => matchSkillTermInProse(sentence, term))) {
         matchedQuote = sentence;
         break;
       }
     }
 
-    const explicitlyTaggedInJob = job.skills.some(
-      (s) => s.skillId === canonical.id
-    );
+    if (
+      !matchedQuote &&
+      titleForSkills &&
+      terms.some((term) => matchSkillTermInProse(titleForSkills, term))
+    ) {
+      matchedQuote = `Tiêu đề vị trí: "${titleForSkills}"`;
+    }
 
-    if (matchedQuote || explicitlyTaggedInJob) {
+    if (
+      matchedQuote &&
+      !isKnownFalsePositiveSkillForText(
+        canonical.canonicalName,
+        realBodyCorpus,
+        titleForSkills
+      )
+    ) {
       const isPreferred =
-        matchedQuote !== null &&
         /ưu\s*tiên|preferred|nice\s*to\s*have|plus|lợi\s*thế/i.test(
           matchedQuote
         );
 
       let requiredProficiency = 3;
-      if (seniorityValue === 'SENIOR' || seniorityValue === 'LEAD' || seniorityValue === 'MANAGER') {
+      if (
+        seniorityValue === 'SENIOR' ||
+        seniorityValue === 'LEAD' ||
+        seniorityValue === 'MANAGER'
+      ) {
         requiredProficiency = isPreferred ? 3 : 4;
       } else if (seniorityValue === 'FRESHER' || seniorityValue === 'INTERN') {
         requiredProficiency = 2;
@@ -369,32 +427,56 @@ export function runStructuredJdExtraction(
         category: canonical.category,
         requirementType: isPreferred ? 'PREFERRED' : 'REQUIRED',
         requiredProficiency,
-        extractionSource: matchedQuote ? 'EXTRACTED' : 'INFERRED',
-        evidenceQuote:
-          matchedQuote ??
-          `Được gắn nhãn trong danh sách kỹ năng chuẩn của vị trí "${job.normalized_title}"`,
+        extractionSource: 'EXTRACTED',
+        evidenceQuote: matchedQuote,
       });
     }
   }
 
-  // Also include any custom skills attached to the job
+  // Second: Include verified platform-tagged skills (e.g. VietnamWorks API tags or clean CSV tags)
+  // while strictly rejecting legacy false positives ("AI / Machine Learning" on Taiwan Diary, "Talent Acquisition" on non-HR)
+  const hasStructuredPlatformTags =
+    job.source_code === 'VIETNAMWORKS' ||
+    job.source_code === 'CSV_IMPORT' ||
+    job.source_code === 'SAMPLE_SEED';
+
   for (const sk of job.skills) {
-    if (!extractedSkillsMap.has(sk.skillId)) {
-      const norm = normalizeSkillName(sk.canonicalName);
-      if (norm) {
-        extractedSkillsMap.set(norm.skillId, {
-          skillId: norm.skillId,
-          canonicalName: norm.canonicalName,
-          slug: norm.slug,
-          category: norm.category,
-          requirementType: 'REQUIRED',
-          requiredProficiency:
-            seniorityValue === 'SENIOR' || seniorityValue === 'LEAD' ? 4 : 3,
-          extractionSource: 'EXTRACTED',
-          evidenceQuote: `Trích xuất từ danh mục kỹ năng yêu cầu của tin tuyển dụng`,
-        });
-      }
+    if (
+      isKnownFalsePositiveSkillForText(
+        `${sk.canonicalName} ${sk.slug}`,
+        realBodyCorpus,
+        titleForSkills
+      )
+    ) {
+      continue;
     }
+
+    const norm = normalizeSkillName(sk.canonicalName);
+    const targetId = norm?.skillId ?? sk.skillId;
+    if (extractedSkillsMap.has(targetId)) continue;
+
+    // If not from a structured skill-tag API, require the skill term to actually appear in the clean title or JD body
+    if (
+      !hasStructuredPlatformTags &&
+      !matchSkillTermInProse(skillScanCorpus, sk.canonicalName) &&
+      !(sk.rawInput && matchSkillTermInProse(skillScanCorpus, sk.rawInput))
+    ) {
+      continue;
+    }
+
+    extractedSkillsMap.set(targetId, {
+      skillId: targetId,
+      canonicalName: norm?.canonicalName ?? sk.canonicalName,
+      slug: norm?.slug ?? sk.slug,
+      category: norm?.category ?? sk.category,
+      requirementType: 'REQUIRED',
+      requiredProficiency:
+        seniorityValue === 'SENIOR' || seniorityValue === 'LEAD' ? 4 : 3,
+      extractionSource: 'EXTRACTED',
+      evidenceQuote: hasStructuredPlatformTags
+        ? `Thẻ kỹ năng công bố từ nguồn ${job.source_name}`
+        : `Xuất hiện trong nội dung tin tuyển dụng gốc`,
+    });
   }
 
   const allSkills = Array.from(extractedSkillsMap.values());
@@ -409,16 +491,16 @@ export function runStructuredJdExtraction(
     (s) => s.requirementType === 'PREFERRED'
   );
 
-  // 5. Responsibilities & Benefits (Extracted directly from JD sentences; [] if empty)
+  // 5. Responsibilities & Benefits (Strictly extracted from real JD body; [] if absent/boilerplate)
   const responsibilities = splitIntoSentences(descClean)
-    .slice(0, 6)
+    .slice(0, 8)
     .map((statement) => ({
       statement,
       source: 'EXTRACTED' as const,
     }));
 
   const benefits = splitIntoSentences(benClean)
-    .slice(0, 6)
+    .slice(0, 8)
     .map((statement) => ({
       statement,
       source: 'EXTRACTED' as const,
@@ -447,6 +529,24 @@ export function runStructuredJdExtraction(
         source: 'NOT_FOUND',
         evidenceQuote: job.salary_raw || null,
       };
+
+  const employmentTypeVal = job.employment_type || 'UNSPECIFIED';
+  const employmentTypeBlock: JDAnalysisOutput['employmentType'] =
+    employmentTypeVal === 'UNSPECIFIED'
+      ? {
+          value: 'UNSPECIFIED',
+          source: 'NOT_FOUND',
+          evidenceQuote: null,
+        }
+      : {
+          value: employmentTypeVal,
+          source: 'EXTRACTED',
+          evidenceQuote: `Hình thức làm việc: ${employmentTypeVal}${
+            job.work_mode && job.work_mode !== 'UNSPECIFIED'
+              ? ` (${job.work_mode})`
+              : ''
+          }`,
+        };
 
   const rawOutput: JDAnalysisOutput = {
     jobTitle: {
@@ -492,11 +592,7 @@ export function runStructuredJdExtraction(
     responsibilities,
     salary: salaryBlock,
     benefits,
-    employmentType: {
-      value: job.employment_type,
-      source: 'EXTRACTED',
-      evidenceQuote: `Hình thức làm việc: ${job.employment_type} (${job.work_mode})`,
-    },
+    employmentType: employmentTypeBlock,
   };
 
   // Validate strictly with Zod before returning

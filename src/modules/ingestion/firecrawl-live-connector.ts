@@ -7,6 +7,12 @@
 
 import { getServerConfig } from '@/lib/config/env';
 import type { RawJobImportRow } from '@/modules/ingestion/csv-parser';
+import {
+  extractEmploymentTypeFromText,
+  extractWorkModeFromText,
+  extractVerifiedCanonicalSkillsFromProse,
+} from '@/modules/ingestion/jd-sanitizer';
+import { detectSeniorityFromText } from '@/modules/ingestion/title-normalizer';
 
 export type FirecrawlPortalCode = 'TOPCV' | 'YBOX' | 'JOBSGO' | 'UPZI';
 
@@ -68,7 +74,7 @@ function parseTopCvRows(md: string): RawJobImportRow[] {
       /\[([^\]]{2,80})\]\(https:\/\/www\.topcv\.vn\/tim-viec-lam[^)\s]*/
     );
     const location =
-      locMatch?.[1]?.replace(/\(mới\)/gi, '').trim() || 'TP. Hồ Chí Minh';
+      locMatch?.[1]?.replace(/\(mới\)/gi, '').trim() || null;
 
     const lines = block
       .split(/\r?\n/)
@@ -84,25 +90,29 @@ function parseTopCvRows(md: string): RawJobImportRow[] {
       lines.find((l) => /^(không yêu cầu|dưới 1 năm|\d+\s*năm)$/i.test(l)) || '';
     const expYearsMatch = expLine.match(/(\d+)/);
 
+    const verifiedSkills = extractVerifiedCanonicalSkillsFromProse(title)
+      .map((s) => s.canonicalName)
+      .join(', ');
+
     rows.push({
       externalId: `TOPCV-${originalUrl.slice(-14).replace(/[^a-zA-Z0-9]/g, '')}`,
       title,
       companyName,
-      industry: 'Công nghệ thông tin & Phần mềm',
-      category: 'Chuyên môn chung',
+      industry: null,
+      category: null,
       location,
-      workMode: /remote|từ xa/i.test(`${title} ${location}`) ? 'REMOTE' : 'ONSITE',
+      workMode: extractWorkModeFromText(`${title} ${location ?? ''}`),
       salary,
       experienceYears: /không yêu cầu|dưới 1 năm/i.test(expLine)
         ? 0
         : expYearsMatch
         ? Number(expYearsMatch[1])
         : null,
-      seniority: null,
-      educationLevel: 'BACHELOR',
-      employmentType: 'FULL_TIME',
-      skills: '',
-      description: `${title} tại ${companyName}. Địa điểm: ${location}. Mức lương: ${salary}. Nguồn: TopCV.vn (Firecrawl Auto-Sync).`,
+      seniority: detectSeniorityFromText(title),
+      educationLevel: 'UNSPECIFIED',
+      employmentType: extractEmploymentTypeFromText(title),
+      skills: verifiedSkills,
+      description: title.length >= 10 ? title : `${title} - ${companyName}`,
       requirements: expLine ? `Kinh nghiệm: ${expLine}` : null,
       benefits: null,
       postedDate: new Date().toISOString(),
@@ -138,7 +148,7 @@ function parseYboxRows(md: string): RawJobImportRow[] {
     seen.add(cleanUrl);
 
     const locM = rawTitle.match(/^\[([^\]]{2,30})\]\s*/);
-    const location = locM?.[1] || 'Toàn quốc';
+    const location = locM?.[1]?.trim() || null;
     const tdMatch = rawTitle.match(
       /^(?:\[[^\]]+\]\s*)?(.{3,95}?)\s+Tuyển\s+Dụng\s+(.+)$/i
     );
@@ -149,24 +159,25 @@ function parseYboxRows(md: string): RawJobImportRow[] {
       /(?:thu nhập|lương[^)]*?)((?:upto|lên đến|từ)?\s*\d[\d.,\s-]*\s*(?:triệu|vnđ|usd)[^),]*)/i
     );
     const salary = salM?.[1]?.trim() || 'Thỏa thuận';
+    const verifiedSkills = extractVerifiedCanonicalSkillsFromProse(title)
+      .map((s) => s.canonicalName)
+      .join(', ');
 
     rows.push({
       externalId: `YBOX-${cleanUrl.slice(-16).replace(/[^a-zA-Z0-9]/g, '')}`,
       title,
       companyName,
-      industry: 'Marketing, Truyền thông & Thương mại điện tử',
-      category: 'Chuyên môn chung',
+      industry: null,
+      category: null,
       location,
-      workMode: /online|remote/i.test(rawTitle) ? 'REMOTE' : 'ONSITE',
+      workMode: extractWorkModeFromText(rawTitle),
       salary,
-      experienceYears: /không yêu cầu kinh nghiệm|thực tập/i.test(rawTitle)
-        ? 0
-        : null,
-      seniority: /thực tập/i.test(rawTitle) ? 'INTERN' : 'FRESHER',
-      educationLevel: 'BACHELOR',
-      employmentType: /part-time/i.test(rawTitle) ? 'PART_TIME' : 'FULL_TIME',
-      skills: '',
-      description: `${rawTitle}. Thu thập tự động từ YBOX.vn qua Firecrawl.`,
+      experienceYears: /không yêu cầu kinh nghiệm/i.test(rawTitle) ? 0 : null,
+      seniority: detectSeniorityFromText(title),
+      educationLevel: 'UNSPECIFIED',
+      employmentType: extractEmploymentTypeFromText(title),
+      skills: verifiedSkills,
+      description: title.length >= 10 ? title : rawTitle,
       requirements: null,
       benefits: null,
       postedDate: new Date().toISOString(),
@@ -203,25 +214,29 @@ function parseJobsGoRows(md: string): RawJobImportRow[] {
       .filter(Boolean);
     const salLocLine =
       lines.find((l) => l.includes('\\|') || l.includes('|')) || '';
-    const [salary = 'Thỏa thuận', location = 'TP. Hồ Chí Minh'] = salLocLine
+    const [salary = 'Thỏa thuận', location = ''] = salLocLine
       .split(/\\?\|/)
       .map((s) => s.trim());
+
+    const verifiedSkills = extractVerifiedCanonicalSkillsFromProse(title)
+      .map((s) => s.canonicalName)
+      .join(', ');
 
     rows.push({
       externalId: `JGO-${originalUrl.slice(-14).replace(/[^a-zA-Z0-9]/g, '')}`,
       title,
       companyName,
-      industry: 'Kinh doanh, Bán hàng & Phát triển Thị trường',
-      category: 'Chuyên môn chung',
-      location: location || 'TP. Hồ Chí Minh',
-      workMode: /remote/i.test(block) ? 'REMOTE' : 'ONSITE',
+      industry: null,
+      category: null,
+      location: location || null,
+      workMode: extractWorkModeFromText(`${title} ${block}`),
       salary: salary || 'Thỏa thuận',
       experienceYears: null,
-      seniority: null,
-      educationLevel: 'BACHELOR',
-      employmentType: 'FULL_TIME',
-      skills: '',
-      description: `${title} tại ${companyName}. Địa điểm: ${location}. Mức lương: ${salary}. Nguồn: JobsGO.vn (Firecrawl Auto-Sync).`,
+      seniority: detectSeniorityFromText(title),
+      educationLevel: 'UNSPECIFIED',
+      employmentType: extractEmploymentTypeFromText(title),
+      skills: verifiedSkills,
+      description: title.length >= 10 ? title : `${title} - ${companyName}`,
       requirements: null,
       benefits: null,
       postedDate: new Date().toISOString(),
@@ -260,26 +275,25 @@ function parseUpziRows(md: string): RawJobImportRow[] {
     const location = locationLine
       .replace(/\((On-site|Hybrid|Remote)\)/gi, '')
       .trim();
+    const verifiedSkills = extractVerifiedCanonicalSkillsFromProse(title)
+      .map((s) => s.canonicalName)
+      .join(', ');
 
     rows.push({
       externalId: `UPZI-${title.slice(0, 12).replace(/[^a-zA-Z0-9]/g, '')}-${companyName.slice(0, 8).replace(/[^a-zA-Z0-9]/g, '')}`,
       title,
       companyName,
-      industry: 'Công nghệ thông tin & Phần mềm',
-      category: 'Chuyên môn chung',
-      location: location || 'TP. Hồ Chí Minh',
-      workMode: /remote/i.test(locationLine)
-        ? 'REMOTE'
-        : /hybrid/i.test(locationLine)
-        ? 'HYBRID'
-        : 'ONSITE',
+      industry: null,
+      category: null,
+      location: location || null,
+      workMode: extractWorkModeFromText(locationLine),
       salary,
       experienceYears: null,
-      seniority: null,
-      educationLevel: 'BACHELOR',
-      employmentType: 'FULL_TIME',
-      skills: '',
-      description: `${title} tại ${companyName}. Địa điểm: ${locationLine}. Mức lương: ${salary}. Nguồn: Upzi.vn (Firecrawl Auto-Sync).`,
+      seniority: detectSeniorityFromText(title),
+      educationLevel: 'UNSPECIFIED',
+      employmentType: extractEmploymentTypeFromText(title),
+      skills: verifiedSkills,
+      description: title.length >= 10 ? title : `${title} - ${companyName}`,
       requirements: null,
       benefits: null,
       postedDate: new Date().toISOString(),

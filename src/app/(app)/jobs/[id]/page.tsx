@@ -42,6 +42,9 @@ import type { JobWithUserContext } from '@/modules/jobs/job-service';
 import type { ApplicationStatus } from '@/types/database';
 import type { StoredJobAnalysisRecord } from '@/modules/ai/jd-analyzer';
 
+const CLIENT_BOILERPLATE_REGEX =
+  /tin\s+tuyển\s+dụng\s+thực\s+tế\s+được\s+thu\s+thập\s+từ\s+cổng|thu\s+thập\s+(?:tự\s+động|trực\s+tiếp)\s+(?:từ|qua)\s+.*firecrawl|nguồn:\s*(?:topcv|ybox|jobsgo|upzi|vietnamworks)[^\n]*firecrawl|cơ\s+hội\s+nghề\s+nghiệp\s+trực\s+tiếp\s+từ\s+cổng\s+tuyển\s+dụng\s+ybox|dành\s+cho\s+sinh\s+viên\s+năm\s+cuối.*ybox\.vn|^\s*vn\s+qua\s+firecrawl\.?\s*$/i;
+
 const APPLICATION_STATUSES: ApplicationStatus[] = [
   'SAVED',
   'APPLIED',
@@ -56,17 +59,57 @@ const APPLICATION_STATUSES: ApplicationStatus[] = [
  * into clean, structured bullet items with optional bold sub-labels (e.g. "Education:", "Experience:").
  */
 function parseStructuredJdItems(
-  rawText: string | null | undefined
+  rawText: string | null | undefined,
+  jobTitle?: string | null
 ): Array<{ label: string | null; content: string }> {
   if (!rawText || !rawText.trim()) return [];
 
   let cleaned = rawText
     .replace(/\r\n/g, '\n')
     .replace(
+      /\s*Tin\s+tuyển\s+dụng\s+thực\s+tế\s+được\s+thu\s+thập\s+từ\s+cổng\s+[^.\n]*(?:\.vn)?\s*(?:qua\s+Firecrawl)?\.?/gi,
+      ''
+    )
+    .replace(
+      /\s*Thu\s+thập\s+(?:tự\s+động|trực\s+tiếp)\s+(?:từ|qua)\s+[^.\n]*(?:\.vn)?\s*(?:qua\s+Firecrawl|từ\s+[^.\n]*)?\.?/gi,
+      ''
+    )
+    .replace(
+      /\s*Nguồn:\s*(?:TopCV|YBOX|JobsGO|Upzi|VietnamWorks)[^.\n]*(?:\(Firecrawl[^)]*\))?\.?/gi,
+      ''
+    )
+    .replace(
       /^(?:Responsibilities|Job\s*Description|Requirements|Job\s*Requirements|Benefits|Mô\s*tả\s*công\s*việc|Yêu\s*cầu\s*công\s*việc|Quyền\s*lợi)\s*[:\-]?\s*/i,
       ''
     )
     .trim();
+
+  if (!cleaned || CLIENT_BOILERPLATE_REGEX.test(cleaned)) return [];
+
+  // Skip if text is only repeating the job title verbatim with no real description body
+  if (jobTitle) {
+    const normClean = cleaned
+      .toLowerCase()
+      .replace(/^\[[^\]]+\]\s*/, '')
+      .replace(/\s+/g, ' ')
+      .replace(/\.$/, '')
+      .trim();
+    const normTitle = jobTitle
+      .toLowerCase()
+      .replace(/^\[[^\]]+\]\s*/, '')
+      .replace(/\s+/g, ' ')
+      .replace(/\.$/, '')
+      .trim();
+    if (
+      normClean === normTitle ||
+      (normClean.includes(normTitle) &&
+        normClean.length <= normTitle.length + 75 &&
+        /tuyển\s+dụng/i.test(normClean) &&
+        !cleaned.includes('\n'))
+    ) {
+      return [];
+    }
+  }
 
   // 1. Insert line breaks before common inline sub-headings inside clumped JD text
   cleaned = cleaned.replace(
@@ -176,18 +219,24 @@ export default function JobDetailPage() {
     fetchDetailAndAnalysis();
   }, [fetchDetailAndAnalysis]);
 
-  async function handleRunJdAnalyzer(forceRefresh: boolean = true) {
+  async function handleRunJdAnalyzer(
+    forceRefresh: boolean = true,
+    fetchOriginalJd: boolean = false
+  ) {
     if (!job) return;
     setAnalyzingJd(true);
     try {
       const res = await fetch(`/api/jobs/${job.id}/analyze`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ forceRefresh }),
+        body: JSON.stringify({ forceRefresh, fetchOriginalJd }),
       });
       const json = await res.json();
       if (json.success) {
         setAnalysis(json.data);
+        if (json.job) {
+          setJob((prev) => (prev ? { ...prev, ...json.job } : json.job));
+        }
       }
     } finally {
       setAnalyzingJd(false);
@@ -309,7 +358,8 @@ export default function JobDetailPage() {
                 </span>
                 <span className="flex items-center gap-1.5">
                   <MapPin className="h-4 w-4 text-slate-400" />
-                  {job.location_raw || job.province_name} ({job.work_mode})
+                  {job.location_raw || job.province_name || 'UNSPECIFIED'} (
+                  {job.work_mode || 'UNSPECIFIED'})
                 </span>
                 <span className="flex items-center gap-1.5">
                   <Calendar className="h-4 w-4 text-slate-400" />
@@ -363,12 +413,23 @@ export default function JobDetailPage() {
                     </CardDescription>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {job.original_url && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={analyzingJd}
+                        onClick={() => handleRunJdAnalyzer(true, true)}
+                      >
+                        <FileSearch className="h-3.5 w-3.5 text-blue-600" />
+                        {analyzingJd ? 'Đang trích xuất...' : 'Trích xuất JD gốc'}
+                      </Button>
+                    )}
                     <Button
                       variant="outline"
                       size="sm"
                       disabled={analyzingJd}
-                      onClick={() => handleRunJdAnalyzer(true)}
+                      onClick={() => handleRunJdAnalyzer(true, false)}
                     >
                       <RefreshCw
                         className={`h-3.5 w-3.5 ${
@@ -408,9 +469,11 @@ export default function JobDetailPage() {
                       </span>
                     </div>
                     <p className="text-sm font-bold text-slate-900">
-                      {out.experienceRequirements.minYears !== null
-                        ? `Tối thiểu ${out.experienceRequirements.minYears} năm`
-                        : 'Không quy định số năm'}
+                      {out.experienceRequirements.minYears === null
+                        ? 'UNSPECIFIED'
+                        : out.experienceRequirements.minYears === 0
+                        ? 'Không yêu cầu kinh nghiệm (0 năm)'
+                        : `Tối thiểu ${out.experienceRequirements.minYears} năm`}
                     </p>
                     {out.experienceRequirements.evidenceQuote && (
                       <p className="flex items-start gap-1 text-[11px] text-slate-500">
@@ -427,8 +490,7 @@ export default function JobDetailPage() {
                       </span>
                     </div>
                     <p className="text-sm font-bold text-slate-900">
-                      {out.educationRequirements.level ??
-                        'Không nêu trong JD'}
+                      {out.educationRequirements.level ?? 'UNSPECIFIED'}
                     </p>
                     {out.educationRequirements.evidenceQuote && (
                       <p className="flex items-start gap-1 text-[11px] text-slate-500">
@@ -463,27 +525,33 @@ export default function JobDetailPage() {
                   <h4 className="font-bold uppercase tracking-wider text-slate-700">
                     Kỹ năng Yêu cầu ({out.requiredSkills.length + out.preferredSkills.length}):
                   </h4>
-                  <div className="grid gap-2.5 sm:grid-cols-2">
-                    {[...out.requiredSkills, ...out.preferredSkills].map(
-                      (sk) => (
-                        <div
-                          key={sk.skillId}
-                          className="rounded-xl border border-slate-200 bg-white p-3 space-y-1.5"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-1">
-                            <span className="font-bold text-slate-900">
-                              {sk.canonicalName}
-                            </span>
+                  {out.requiredSkills.length + out.preferredSkills.length === 0 ? (
+                    <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-3.5 py-2.5 font-mono text-xs text-slate-500">
+                      UNSPECIFIED — Chưa trích xuất được kỹ năng cụ thể từ nội dung JD hiện có.
+                    </p>
+                  ) : (
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      {[...out.requiredSkills, ...out.preferredSkills].map(
+                        (sk) => (
+                          <div
+                            key={sk.skillId}
+                            className="rounded-xl border border-slate-200 bg-white p-3 space-y-1.5"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-1">
+                              <span className="font-bold text-slate-900">
+                                {sk.canonicalName}
+                              </span>
+                            </div>
+                            {sk.evidenceQuote && (
+                              <p className="text-[11px] text-slate-500 leading-relaxed">
+                                <em>&quot;{sk.evidenceQuote}&quot;</em>
+                              </p>
+                            )}
                           </div>
-                          {sk.evidenceQuote && (
-                            <p className="text-[11px] text-slate-500 leading-relaxed">
-                              <em>&quot;{sk.evidenceQuote}&quot;</em>
-                            </p>
-                          )}
-                        </div>
-                      )
-                    )}
-                  </div>
+                        )
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Extracted Responsibilities & Benefits */}
@@ -494,14 +562,20 @@ export default function JobDetailPage() {
                         Trách nhiệm chính ({out.responsibilities.length})
                       </span>
                     </div>
-                    <ul className="space-y-2 text-slate-600 leading-relaxed">
-                      {out.responsibilities.map((r, idx) => (
-                        <li key={idx} className="flex items-start gap-2">
-                          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600" />
-                          <span>{r.statement}</span>
-                        </li>
-                      ))}
-                    </ul>
+                    {out.responsibilities.length === 0 ? (
+                      <p className="font-mono text-slate-400">
+                        UNSPECIFIED — Chưa có nội dung mô tả chi tiết trong dữ liệu danh sách.
+                      </p>
+                    ) : (
+                      <ul className="space-y-2 text-slate-600 leading-relaxed">
+                        {out.responsibilities.map((r, idx) => (
+                          <li key={idx} className="flex items-start gap-2">
+                            <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600" />
+                            <span>{r.statement}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
 
                   <div className="rounded-xl border border-slate-200 p-3.5 space-y-2.5">
@@ -511,8 +585,8 @@ export default function JobDetailPage() {
                       </span>
                     </div>
                     {out.benefits.length === 0 ? (
-                      <p className="text-slate-400">
-                        Chưa đề cập chi tiết trong JD
+                      <p className="font-mono text-slate-400">
+                        UNSPECIFIED
                       </p>
                     ) : (
                       <ul className="space-y-2 text-slate-600 leading-relaxed">
@@ -549,40 +623,76 @@ export default function JobDetailPage() {
                     1. Trách nhiệm &amp; Nội dung Công việc
                   </h4>
                 </div>
-                <ul className="space-y-2.5 rounded-xl border border-slate-200/80 bg-slate-50/50 p-4">
-                  {parseStructuredJdItems(job.original_description).map(
-                    (item, idx) => (
-                      <li
-                        key={idx}
-                        className="flex items-start gap-2.5 text-[13px] leading-relaxed text-slate-700"
-                      >
-                        <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-600" />
+                {(() => {
+                  const descItems = parseStructuredJdItems(
+                    job.original_description,
+                    job.original_title
+                  );
+                  if (descItems.length === 0) {
+                    return (
+                      <div className="flex flex-col gap-3 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-4 text-xs text-slate-600 sm:flex-row sm:items-center sm:justify-between">
                         <span>
-                          {item.label && (
-                            <strong className="mr-1.5 font-semibold text-slate-900">
-                              {item.label}:
-                            </strong>
-                          )}
-                          {item.content}
+                          <strong className="font-mono text-slate-800">
+                            UNSPECIFIED
+                          </strong>{' '}
+                          — Tin đăng từ danh sách chưa chứa nội dung JD gốc chi tiết.
                         </span>
-                      </li>
-                    )
-                  )}
-                </ul>
+                        {job.original_url && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={analyzingJd}
+                            onClick={() => handleRunJdAnalyzer(true, true)}
+                          >
+                            <FileSearch className="h-3.5 w-3.5 text-blue-600" />
+                            {analyzingJd
+                              ? 'Đang trích xuất...'
+                              : 'Trích xuất từ JD gốc'}
+                          </Button>
+                        )}
+                      </div>
+                    );
+                  }
+                  return (
+                    <ul className="space-y-2.5 rounded-xl border border-slate-200/80 bg-slate-50/50 p-4">
+                      {descItems.map((item, idx) => (
+                        <li
+                          key={idx}
+                          className="flex items-start gap-2.5 text-[13px] leading-relaxed text-slate-700"
+                        >
+                          <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-600" />
+                          <span>
+                            {item.label && (
+                              <strong className="mr-1.5 font-semibold text-slate-900">
+                                {item.label}:
+                              </strong>
+                            )}
+                            {item.content}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  );
+                })()}
               </div>
 
               {/* 2. Requirements */}
-              {job.requirements_text && (
-                <div className="space-y-3 border-t border-slate-100 pt-5">
-                  <div className="flex items-center gap-2">
-                    <span className="h-4 w-1 rounded-full bg-indigo-600" />
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                      2. Yêu cầu Chuyên môn &amp; Kinh nghiệm
-                    </h4>
-                  </div>
-                  <ul className="space-y-2.5 rounded-xl border border-slate-200/80 bg-slate-50/50 p-4">
-                    {parseStructuredJdItems(job.requirements_text).map(
-                      (item, idx) => (
+              {(() => {
+                const reqItems = parseStructuredJdItems(
+                  job.requirements_text,
+                  job.original_title
+                );
+                if (reqItems.length === 0) return null;
+                return (
+                  <div className="space-y-3 border-t border-slate-100 pt-5">
+                    <div className="flex items-center gap-2">
+                      <span className="h-4 w-1 rounded-full bg-indigo-600" />
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                        2. Yêu cầu Chuyên môn &amp; Kinh nghiệm
+                      </h4>
+                    </div>
+                    <ul className="space-y-2.5 rounded-xl border border-slate-200/80 bg-slate-50/50 p-4">
+                      {reqItems.map((item, idx) => (
                         <li
                           key={idx}
                           className="flex items-start gap-2.5 text-[13px] leading-relaxed text-slate-700"
@@ -597,11 +707,11 @@ export default function JobDetailPage() {
                             {item.content}
                           </span>
                         </li>
-                      )
-                    )}
-                  </ul>
-                </div>
-              )}
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })()}
 
               {/* 3. Benefits */}
               {job.benefits_text && (
@@ -735,9 +845,11 @@ export default function JobDetailPage() {
                   Kinh nghiệm tối thiểu:
                 </span>
                 <span className="font-semibold text-slate-900">
-                  {job.experience_min_years !== null
-                    ? `${job.experience_min_years} năm`
-                    : 'Không yêu cầu'}
+                  {job.experience_min_years === null
+                    ? 'UNSPECIFIED'
+                    : job.experience_min_years === 0
+                    ? 'Không yêu cầu (0 năm)'
+                    : `${job.experience_min_years} năm`}
                 </span>
               </div>
 
@@ -747,14 +859,21 @@ export default function JobDetailPage() {
                   Trình độ học vấn:
                 </span>
                 <span className="font-semibold text-slate-900">
-                  {job.education_level}
+                  {job.education_level || 'UNSPECIFIED'}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                <span className="text-slate-500">Hình thức làm việc:</span>
+                <span className="font-semibold text-slate-900">
+                  {job.work_mode || 'UNSPECIFIED'}
                 </span>
               </div>
 
               <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                 <span className="text-slate-500">Loại hình công việc:</span>
                 <span className="font-semibold text-slate-900">
-                  {job.employment_type}
+                  {job.employment_type || 'UNSPECIFIED'}
                 </span>
               </div>
 

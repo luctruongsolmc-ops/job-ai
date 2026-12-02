@@ -218,7 +218,7 @@ Tiếng Anh: TOEIC LR`;
     expect(parsed.experienceEntries.length).toBeGreaterThanOrEqual(1);
     expect(parsed.certificationEntries.some((c) => c.name.includes('TOEIC'))).toBe(true);
     const skillSlugs = parsed.extractedSkills.map((s) => s.slug);
-    expect(skillSlugs).toContain('accounting-vas-ifrs');
+    expect(skillSlugs).toContain('general-accounting');
     expect(skillSlugs).toContain('supply-chain-logistics');
     expect(skillSlugs).toContain('data-analysis');
   });

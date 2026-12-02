@@ -29,8 +29,9 @@ export type EmploymentType =
   | 'PART_TIME'
   | 'CONTRACT'
   | 'INTERNSHIP'
-  | 'FREELANCE';
-export type WorkMode = 'ONSITE' | 'HYBRID' | 'REMOTE';
+  | 'FREELANCE'
+  | 'UNSPECIFIED';
+export type WorkMode = 'ONSITE' | 'HYBRID' | 'REMOTE' | 'UNSPECIFIED';
 export type CurrencyCode = 'VND' | 'USD';
 export type SalaryPeriod = 'MONTHLY' | 'ANNUAL' | 'HOURLY';
 export type SalaryType = 'GROSS' | 'NET' | 'UNKNOWN';

@@ -578,9 +578,10 @@ function SkillGapAnalysisContent() {
                     <span className="font-semibold text-slate-900">
                       Hồ sơ {currentReport.experience_comparison.userYears} năm
                       vs JD{' '}
-                      {currentReport.experience_comparison.requiredMinYears ??
-                        0}{' '}
-                      năm
+                      {currentReport.experience_comparison.requiredMinYears !==
+                      null
+                        ? `${currentReport.experience_comparison.requiredMinYears} năm`
+                        : 'UNSPECIFIED'}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
@@ -591,7 +592,7 @@ function SkillGapAnalysisContent() {
                     <span className="font-semibold text-slate-900">
                       {currentReport.education_comparison.userEducation} vs{' '}
                       {currentReport.education_comparison.requiredEducation ??
-                        'Không yêu cầu'}
+                        'UNSPECIFIED'}
                     </span>
                   </div>
                 </div>

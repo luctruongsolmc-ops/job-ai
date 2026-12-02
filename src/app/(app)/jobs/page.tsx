@@ -606,7 +606,8 @@ export default function JobExplorerPage() {
                       Địa điểm:
                     </span>
                     <span className="font-semibold text-slate-800">
-                      {job.province_name} ({job.work_mode})
+                      {job.province_name || 'UNSPECIFIED'} (
+                      {job.work_mode || 'UNSPECIFIED'})
                     </span>
                   </div>
 
@@ -616,10 +617,12 @@ export default function JobExplorerPage() {
                       Kinh nghiệm:
                     </span>
                     <span className="font-medium text-slate-800">
-                      {job.seniority_level} •{' '}
-                      {job.experience_min_years !== null
-                        ? `Từ ${job.experience_min_years} năm`
-                        : 'Không yêu cầu'}
+                      {job.seniority_level || 'UNSPECIFIED'} •{' '}
+                      {job.experience_min_years === null
+                        ? 'UNSPECIFIED'
+                        : job.experience_min_years === 0
+                        ? 'Không yêu cầu (0 năm)'
+                        : `Từ ${job.experience_min_years} năm`}
                     </span>
                   </div>
 
@@ -630,7 +633,7 @@ export default function JobExplorerPage() {
                     </span>
                     <span className="tabular-metric text-slate-600">
                       {formatRelativeDateVi(job.posted_date)} •{' '}
-                      {job.employment_type}
+                      {job.employment_type || 'UNSPECIFIED'}
                     </span>
                   </div>
                 </div>
@@ -640,18 +643,27 @@ export default function JobExplorerPage() {
                   <p className="mb-1.5 text-[11px] font-semibold text-slate-500">
                     Kỹ năng yêu cầu ({job.skills.length}):
                   </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {job.skills.slice(0, 5).map((sk) => (
-                      <Badge key={sk.skillId} variant="blue">
-                        {sk.canonicalName}
-                      </Badge>
-                    ))}
-                    {job.skills.length > 5 && (
-                      <Badge variant="default">
-                        +{job.skills.length - 5}
-                      </Badge>
-                    )}
-                  </div>
+                  {job.skills.length === 0 ? (
+                    <Badge
+                      variant="outline"
+                      className="font-mono text-[11px] text-slate-500"
+                    >
+                      UNSPECIFIED
+                    </Badge>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {job.skills.slice(0, 5).map((sk) => (
+                        <Badge key={sk.skillId} variant="blue">
+                          {sk.canonicalName}
+                        </Badge>
+                      ))}
+                      {job.skills.length > 5 && (
+                        <Badge variant="default">
+                          +{job.skills.length - 5}
+                        </Badge>
+                      )}
+                    </div>
+                  )}
                 </div>
               </CardContent>
 

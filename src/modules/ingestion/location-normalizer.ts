@@ -108,6 +108,11 @@ export const VIETNAM_PROVINCES: ProvinceDefinition[] = [
     name: 'Long An',
     patterns: [/long\s*an/i],
   },
+  {
+    code: 'TN',
+    name: 'Tây Ninh',
+    patterns: [/t[aâ]y\s*ninh/i, /tay\s*ninh/i],
+  },
 ];
 
 export function normalizeLocation(
@@ -115,17 +120,33 @@ export function normalizeLocation(
   explicitWorkMode?: string | null
 ): NormalizedLocationResult {
   const combined = `${rawInput ?? ''} ${explicitWorkMode ?? ''}`.trim();
+  const explicitUpper = (explicitWorkMode ?? '').trim().toUpperCase();
 
-  let workMode: WorkMode = 'ONSITE';
-  if (/\bhybrid\b|linh\s*ho[aạ]t/i.test(combined)) {
+  let workMode: WorkMode = 'UNSPECIFIED';
+  if (
+    explicitUpper === 'HYBRID' ||
+    /\bhybrid\b|linh\s*ho[aạ]t\s*(?:tại\s*nhà|văn\s*phòng|hybrid)/i.test(combined)
+  ) {
     workMode = 'HYBRID';
   } else if (
+    explicitUpper === 'REMOTE' ||
     /\bremote\b|t[uừ]\s*xa|work\s*from\s*home|\bwfh\b/i.test(combined)
   ) {
     workMode = 'REMOTE';
+  } else if (
+    explicitUpper === 'ONSITE' ||
+    /\bon[\s-]*site\b|t[aạ]i\s*văn\s*phòng|t[aạ]i\s*công\s*ty|\boffline\b/i.test(
+      combined
+    )
+  ) {
+    workMode = 'ONSITE';
   }
 
-  if (!rawInput || !rawInput.trim()) {
+  if (
+    !rawInput ||
+    !rawInput.trim() ||
+    /^unspecified$|^chưa\s*xác\s*định$/i.test(rawInput.trim())
+  ) {
     if (workMode === 'REMOTE') {
       return {
         locationRaw: rawInput ?? 'Remote',
@@ -137,7 +158,7 @@ export function normalizeLocation(
     return {
       locationRaw: null,
       provinceCode: 'UNKNOWN',
-      provinceName: 'Chưa xác định',
+      provinceName: 'UNSPECIFIED',
       workMode,
     };
   }

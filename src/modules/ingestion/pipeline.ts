@@ -15,6 +15,7 @@ import type {
   EducationLevel,
   EmploymentType,
   VerificationStatus,
+  WorkMode,
 } from '@/types/database';
 import {
   RawJobImportRowSchema,
@@ -65,7 +66,7 @@ export interface EnrichedJobPosting {
   location_raw: string | null;
   province_code: string;
   province_name: string;
-  work_mode: 'ONSITE' | 'HYBRID' | 'REMOTE';
+  work_mode: WorkMode;
   salary_raw: string | null;
   salary_min: number | null;
   salary_max: number | null;
@@ -271,7 +272,7 @@ export function resolveJobCategory(
 }
 
 function normalizeEducationLevel(raw?: string | null): EducationLevel {
-  if (!raw) return 'BACHELOR';
+  if (!raw || !raw.trim()) return 'UNSPECIFIED';
   const upper = raw.trim().toUpperCase();
   const valid: EducationLevel[] = [
     'NONE',
@@ -289,11 +290,13 @@ function normalizeEducationLevel(raw?: string | null): EducationLevel {
   if (/tiến\s*sĩ|phd/i.test(raw)) return 'PHD';
   if (/cao\s*đẳng|college/i.test(raw)) return 'COLLEGE';
   if (/đại\s*học|cử\s*nhân|kỹ\s*sư|bachelor/i.test(raw)) return 'BACHELOR';
+  if (/thpt|trung\s*học|high\s*school/i.test(raw)) return 'HIGH_SCHOOL';
+  if (/không\s*yêu\s*cầu/i.test(raw)) return 'NONE';
   return 'UNSPECIFIED';
 }
 
 function normalizeEmploymentType(raw?: string | null): EmploymentType {
-  if (!raw) return 'FULL_TIME';
+  if (!raw || !raw.trim()) return 'UNSPECIFIED';
   const upper = raw.trim().toUpperCase();
   const valid: EmploymentType[] = [
     'FULL_TIME',
@@ -301,15 +304,17 @@ function normalizeEmploymentType(raw?: string | null): EmploymentType {
     'CONTRACT',
     'INTERNSHIP',
     'FREELANCE',
+    'UNSPECIFIED',
   ];
   if (valid.includes(upper as EmploymentType)) {
     return upper as EmploymentType;
   }
+  if (/full[\s-]*time|toàn\s*thời\s*gian/i.test(raw)) return 'FULL_TIME';
   if (/part[\s-]*time|bán\s*thời\s*gian/i.test(raw)) return 'PART_TIME';
   if (/intern|thực\s*tập/i.test(raw)) return 'INTERNSHIP';
   if (/contract|hợp\s*đồng/i.test(raw)) return 'CONTRACT';
   if (/freelance/i.test(raw)) return 'FREELANCE';
-  return 'FULL_TIME';
+  return 'UNSPECIFIED';
 }
 
 function parseExperienceYears(

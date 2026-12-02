@@ -158,7 +158,8 @@ function resolveProvince(raw) {
   if (/tây\s*ninh/i.test(s)) return { code: 'TN', name: 'Tây Ninh' };
   if (/cần\s*thơ/i.test(s)) return { code: 'CT', name: 'Cần Thơ' };
   if (/online|remote|từ\s*xa|toàn\s*cầu/i.test(s)) return { code: 'REMOTE', name: 'Làm việc từ xa (Remote)' };
-  return { code: 'SG', name: 'TP. Hồ Chí Minh' };
+  if (/toàn\s*quốc/i.test(s)) return { code: 'OTHER', name: 'Toàn quốc' };
+  return { code: 'UNKNOWN', name: 'UNSPECIFIED' };
 }
 
 function parseSalary(raw) {
@@ -217,13 +218,15 @@ function parseSalary(raw) {
 
 function parseSeniority(title, expText) {
   const c = `${title} ${expText || ''}`.toLowerCase();
-  if (/thực\s*tập|intern\b/i.test(c)) return 'INTERN';
-  if (/fresher|mới\s*tốt\s*nghiệp|không\s*yêu\s*cầu\s*kinh\s*nghiệm/i.test(c)) return 'FRESHER';
-  if (/manager|trưởng\s*phòng|giám\s*đốc|director|head\s*of/i.test(c)) return 'MANAGER';
-  if (/lead|trưởng\s*nhóm|supervisor/i.test(c)) return 'LEAD';
-  if (/senior|chuyên\s*gia|cao\s*cấp/i.test(c)) return 'SENIOR';
-  if (/junior/i.test(c)) return 'JUNIOR';
-  return 'MIDDLE';
+  if (/(?:^|[^\p{L}\p{N}])(?:thực\s*tập|intern|internship|tts)(?:$|[^\p{L}\p{N}])/iu.test(c)) return 'INTERN';
+  if (/(?:^|[^\p{L}\p{N}])(?:fresher|mới\s*tốt\s*nghiệp|entry[\s-]*level)(?:$|[^\p{L}\p{N}])/iu.test(c)) return 'FRESHER';
+  if (/(?:^|[^\p{L}\p{N}])(?:director|giám\s*đốc|head\s*of)(?:$|[^\p{L}\p{N}])/iu.test(c)) return 'DIRECTOR';
+  if (/(?:^|[^\p{L}\p{N}])(?:manager|trưởng\s*phòng)(?:$|[^\p{L}\p{N}])/iu.test(c) && !/account\s*manager/i.test(c)) return 'MANAGER';
+  if (/(?:^|[^\p{L}\p{N}])(?:tech\s*lead|team\s*lead|leader|trưởng\s*nhóm|supervisor)(?:$|[^\p{L}\p{N}])/iu.test(c)) return 'LEAD';
+  if (/(?:^|[^\p{L}\p{N}])(?:senior|chuyên\s*gia|cao\s*cấp)(?:$|[^\p{L}\p{N}])/iu.test(c)) return 'SENIOR';
+  if (/(?:^|[^\p{L}\p{N}])(?:middle|mid-level|chuyên\s*viên\s*chính)(?:$|[^\p{L}\p{N}])/iu.test(c)) return 'MIDDLE';
+  if (/(?:^|[^\p{L}\p{N}])(?:junior|jr\.?)(?:$|[^\p{L}\p{N}])/iu.test(c)) return 'JUNIOR';
+  return 'UNSPECIFIED';
 }
 
 function parseExpYears(expText) {
@@ -251,7 +254,7 @@ function parseRelativePostedDate(text) {
 const SKILL_DICT = [
   ['python', 'Python'],
   ['sql', 'SQL'],
-  ['excel', 'Excel'],
+  ['excel', 'Advanced Excel'],
   ['power bi', 'Power BI'],
   ['react', 'React'],
   ['typescript', 'TypeScript'],
@@ -260,38 +263,47 @@ const SKILL_DICT = [
   ['java', 'Java'],
   ['docker', 'Docker'],
   ['aws', 'AWS'],
-  ['seo', 'SEO'],
+  ['seo', 'SEO / SEM'],
   ['digital marketing', 'Digital Marketing'],
-  ['content', 'Content Marketing'],
+  ['content marketing', 'Content Marketing'],
   ['tiktok', 'TikTok Marketing'],
   ['shopee', 'E-Commerce'],
-  ['kế toán', 'Kế toán Tổng hợp'],
+  ['kế toán tổng hợp', 'Kế toán Tổng hợp'],
   ['kiểm toán', 'Kiểm toán'],
-  ['logistics', 'Logistics'],
-  ['xuất nhập khẩu', 'Xuất nhập khẩu'],
-  ['sales', 'B2B Sales'],
-  ['kinh doanh', 'Phát triển Kinh doanh'],
-  ['tuyển dụng', 'Tuyển dụng (Talent Acquisition)'],
-  ['nhân sự', 'Quản trị Nhân sự (HR)'],
-  ['ielts', 'Tiếng Anh / IELTS'],
-  ['ai', 'AI / Machine Learning'],
+  ['logistics', 'Supply Chain & Logistics'],
+  ['xuất nhập khẩu', 'Supply Chain & Logistics'],
+  ['b2b sales', 'B2B Sales & Account Management'],
+  ['talent acquisition', 'Tuyển dụng (Talent Acquisition)'],
+  ['recruiter', 'Tuyển dụng (Talent Acquisition)'],
+  ['chuyên viên tuyển dụng', 'Tuyển dụng (Talent Acquisition)'],
+  ['nhân viên tuyển dụng', 'Tuyển dụng (Talent Acquisition)'],
+  ['ielts', 'Tiếng Anh Giao tiếp & Chuyên ngành'],
+  ['machine learning', 'Machine Learning'],
+  ['deep learning', 'Machine Learning'],
+  ['artificial intelligence', 'Machine Learning'],
   ['autocad', 'AutoCAD'],
-  ['sap', 'SAP ERP'],
+  ['sap erp', 'Phần mềm Kế toán & ERP (SAP / MISA)'],
 ];
 
 function extractSkills(text) {
-  const lower = (text || '').toLowerCase();
+  const cleanText = (text || '').trim();
+  if (!cleanText) return [];
   const found = [];
+  const seen = new Set();
   for (const [kw, canonicalName] of SKILL_DICT) {
-    if (lower.includes(kw)) {
-      const slug = canonicalName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    if (seen.has(canonicalName)) continue;
+    const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(`(?:^|[^\\p{L}\\p{N}_])${escaped}(?:$|[^\\p{L}\\p{N}_])`, 'iu');
+    if (regex.test(cleanText)) {
+      seen.add(canonicalName);
+      const slug = canonicalName.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
       found.push({
         skillId: `sk-${slug}`,
         canonicalName,
         slug,
         category: 'DOMAIN',
         requirementType: 'REQUIRED',
-        confidence: 0.85,
+        confidence: 0.9,
       });
     }
     if (found.length >= 6) break;
@@ -321,7 +333,7 @@ function buildEnrichedJob({
   postedRaw,
   originalUrl,
   description,
-  employmentType = 'FULL_TIME',
+  employmentType = 'UNSPECIFIED',
 }) {
   const cleanTitle = title.replace(/\s+/g, ' ').trim();
   const cleanCompany = (companyName || `Doanh nghiệp trên ${sourceName}`).replace(/\s+/g, ' ').trim();
@@ -331,11 +343,14 @@ function buildEnrichedJob({
   const postedIso = parseRelativePostedDate(postedRaw);
   const nowIso = new Date().toISOString();
 
-  const workMode = /remote|online|từ\s*xa/i.test(`${workModeRaw || ''} ${locationRaw || ''} ${cleanTitle}`)
+  const wmCombined = `${workModeRaw || ''} ${locationRaw || ''} ${cleanTitle}`;
+  const workMode = /\b(?:remote|wfh)\b|làm\s*việc\s*(?:online|từ\s*xa)/i.test(wmCombined)
     ? 'REMOTE'
-    : /hybrid/i.test(`${workModeRaw || ''} ${locationRaw || ''}`)
+    : /\bhybrid\b/i.test(wmCombined)
     ? 'HYBRID'
-    : 'ONSITE';
+    : /\bon[\s-]*site\b|tại\s*văn\s*phòng/i.test(wmCombined)
+    ? 'ONSITE'
+    : 'UNSPECIFIED';
 
   const dedupRaw = `${sourceCode}|${cleanCompany.toLowerCase()}|${cleanTitle.toLowerCase()}|${prov.code}`;
   const dedupSignature = crypto.createHash('sha256').update(dedupRaw).digest('hex').slice(0, 32);
@@ -361,10 +376,10 @@ function buildEnrichedJob({
     original_title: cleanTitle,
     normalized_title: cleanTitle,
     seniority_level: parseSeniority(cleanTitle, expRaw),
-    original_description: description || `${cleanTitle} tại ${cleanCompany} (${prov.name} - ${salaryRaw || 'Thỏa thuận'}). Thu thập trực tiếp qua Firecrawl từ ${sourceName}.`,
+    original_description: description || '',
     requirements_text: expRaw ? `Kinh nghiệm: ${expRaw}` : null,
     benefits_text: null,
-    location_raw: locationRaw || prov.name,
+    location_raw: locationRaw || null,
     province_code: prov.code,
     province_name: prov.name,
     work_mode: workMode,
@@ -379,7 +394,7 @@ function buildEnrichedJob({
     salary_max_vnd_monthly: sal.maxVnd,
     is_salary_disclosed: sal.isDisclosed,
     experience_min_years: parseExpYears(expRaw),
-    education_level: 'BACHELOR',
+    education_level: 'UNSPECIFIED',
     employment_type: employmentType,
     posted_date: postedIso,
     first_seen_date: nowIso,
@@ -442,7 +457,7 @@ function parseTopCvMarkdown(md) {
         expRaw: expLine,
         postedRaw: postedLine,
         originalUrl: rawUrl,
-        description: `${title} tại ${companyName}. Địa điểm: ${locationRaw}. Mức lương: ${salaryLine}. Kinh nghiệm: ${expLine || 'Theo mô tả JD'}. Nguồn: TopCV.vn.`,
+        description: '',
       })
     );
   }
@@ -492,11 +507,13 @@ function parseYboxMarkdown(md) {
       salaryRaw = salM[1].trim();
     }
 
-    const empType = /part-time/i.test(rawTitle) && !/full-time/i.test(rawTitle)
+    const empType = /part-time/i.test(roleTitle) && !/full-time/i.test(roleTitle)
       ? 'PART_TIME'
-      : /thực tập sinh|intern/i.test(rawTitle)
+      : /thực tập sinh|intern/i.test(roleTitle)
       ? 'INTERNSHIP'
-      : 'FULL_TIME';
+      : /full-time|toàn thời gian/i.test(roleTitle)
+      ? 'FULL_TIME'
+      : 'UNSPECIFIED';
 
     jobs.push(
       buildEnrichedJob({
@@ -508,7 +525,7 @@ function parseYboxMarkdown(md) {
         locationRaw,
         employmentType: empType,
         originalUrl: cleanUrl,
-        description: `${rawTitle}. Tin tuyển dụng thực tế được thu thập từ cổng YBOX.vn qua Firecrawl.`,
+        description: '',
       })
     );
   }
@@ -555,10 +572,10 @@ function parseUpziMarkdown(md, pageNum) {
         companyName,
         salaryRaw,
         locationRaw: cleanLoc,
-        workModeRaw: workModeMatch ? workModeMatch[1] : 'On-site',
+        workModeRaw: workModeMatch ? workModeMatch[1] : '',
         postedRaw: postedLine,
         originalUrl: `https://www.upzi.vn/viec-lam?page=${pageNum}&q=${encodeURIComponent(title.slice(0, 60))}`,
-        description: `${title} tại ${companyName}. Địa điểm: ${locationLine}. Mức lương: ${salaryRaw}. Nguồn: Upzi.vn.`,
+        description: '',
       })
     );
   }
@@ -613,7 +630,9 @@ function parseJobsGoMarkdown(md) {
       ? 'INTERNSHIP'
       : /thời vụ|contract/i.test(empLine)
       ? 'CONTRACT'
-      : 'FULL_TIME';
+      : /full-time|toàn thời gian/i.test(`${empLine} ${rawTitle}`)
+      ? 'FULL_TIME'
+      : 'UNSPECIFIED';
 
     jobs.push(
       buildEnrichedJob({
@@ -622,13 +641,13 @@ function parseJobsGoMarkdown(md) {
         title: rawTitle,
         companyName,
         salaryRaw: salaryPart || 'Thỏa thuận',
-        locationRaw: locPart || 'TP. Hồ Chí Minh',
-        workModeRaw: /remote/i.test(empLine) ? 'Remote' : 'On-site',
+        locationRaw: locPart || '',
+        workModeRaw: /remote/i.test(empLine) ? 'Remote' : '',
         expRaw: expLine,
         postedRaw: postedLine,
         employmentType,
         originalUrl: cleanUrl,
-        description: `${rawTitle} tại ${companyName}. Địa điểm: ${locPart}. Mức lương: ${salaryPart}. Hình thức: ${empLine || 'Full-time'}. Kinh nghiệm: ${expLine || 'Theo mô tả JD'}. Nguồn: JobsGO.vn.`,
+        description: '',
       })
     );
   }

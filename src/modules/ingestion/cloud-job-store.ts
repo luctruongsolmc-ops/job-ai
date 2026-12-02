@@ -209,7 +209,8 @@ export async function fetchFullJobFromCloudById(
  */
 export async function persistJobsToSupabaseCloud(
   jobs: EnrichedJobPosting[],
-  syncSummary?: Record<string, unknown>
+  syncSummary?: Record<string, unknown>,
+  options?: { forceUpdatePayload?: boolean }
 ): Promise<{ persistedCount: number; totalInCloud: number }> {
   const client = getSupabaseCloudClient();
   if (!client || jobs.length === 0) {
@@ -225,9 +226,14 @@ export async function persistJobsToSupabaseCloud(
     const isLastChunk = i + CHUNK_SIZE >= jobs.length;
 
     try {
+      const effectiveSummary = options?.forceUpdatePayload
+        ? { ...(syncSummary ?? {}), forceUpdatePayload: true }
+        : isLastChunk
+        ? (syncSummary ?? null)
+        : null;
       const { data, error } = await client.rpc('upsert_market_jobs_batch', {
         p_jobs: chunk,
-        p_sync_summary: isLastChunk ? (syncSummary ?? null) : null,
+        p_sync_summary: effectiveSummary,
       });
 
       if (!error && data && typeof data === 'object') {

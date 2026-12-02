@@ -43,6 +43,103 @@ describe('Phase 6 — Zero-Hallucination AI JD Analyzer', () => {
     // Industry classification is INFERRED
     expect(analysis.industry.source).toBe('INFERRED');
   });
+
+  it('eliminates scraper boilerplate, false-positive skills (AI on Taiwan, TA on Tuyển Dụng), and fabricated defaults', () => {
+    const pollutedYboxJob = {
+      id: 'test-ybox-taiwan-diary',
+      external_id: 'YBOX-test-1',
+      source_code: 'YBOX',
+      source_name: 'YBOX.vn',
+      batch_id: null,
+      company_id: 'comp-taiwan-diary',
+      company_name: 'Trung Tâm Tiếng Trung Phồn Thể Taiwan Diary',
+      company_slug: 'trung-tam-tieng-trung-phon-the-taiwan-diary',
+      industry_id: 'ind-accounting',
+      industry_slug: 'accounting-auditing',
+      industry_name_vi: 'Kế toán, Kiểm toán & Thuế',
+      category_name: 'Accounting & Auditing',
+      original_title:
+        '[HN] Trung Tâm Tiếng Trung Phồn Thể Taiwan Diary Tuyển Dụng Nhân Viên Kế Toán Tổng Hợp Full-time 2026',
+      normalized_title: 'Nhân Viên Kế Toán Tổng Hợp Full-time 2026',
+      seniority_level: 'MIDDLE',
+      original_description:
+        '[HN] Trung Tâm Tiếng Trung Phồn Thể Taiwan Diary Tuyển Dụng Nhân Viên Kế Toán Tổng Hợp Full-time 2026. Tin tuyển dụng thực tế được thu thập từ cổng YBOX.vn qua Firecrawl.',
+      requirements_text: null,
+      benefits_text: null,
+      location_raw: 'Hà Nội',
+      province_code: 'HN',
+      province_name: 'Hà Nội',
+      work_mode: 'UNSPECIFIED' as const,
+      salary_raw: 'Thỏa thuận',
+      salary_min: null,
+      salary_max: null,
+      currency: 'VND' as const,
+      salary_period: 'MONTHLY' as const,
+      salary_type: 'UNKNOWN' as const,
+      compensation_type: 'FIXED' as const,
+      salary_min_vnd_monthly: null,
+      salary_max_vnd_monthly: null,
+      is_salary_disclosed: false,
+      experience_min_years: null,
+      education_level: 'BACHELOR' as const,
+      employment_type: 'FULL_TIME' as const,
+      posted_date: new Date().toISOString(),
+      first_seen_date: new Date().toISOString(),
+      last_seen_date: new Date().toISOString(),
+      original_url: 'https://ybox.vn/tuyen-dung/test',
+      content_hash: 'hash-test',
+      dedup_signature: 'sig-test',
+      data_tier: 'VERIFIED' as const,
+      verification_status: 'VERIFIED' as const,
+      status: 'ACTIVE' as const,
+      skills: [
+        {
+          skillId: 'sk-ai-machine-learning',
+          canonicalName: 'AI / Machine Learning',
+          slug: 'ai-machine-learning',
+          category: 'DOMAIN' as const,
+          rawInput: 'ai',
+          isCanonicalMatch: false,
+        },
+        {
+          skillId: 'sk-talent-acquisition',
+          canonicalName: 'Tuyển dụng (Talent Acquisition)',
+          slug: 'talent-acquisition',
+          category: 'DOMAIN' as const,
+          rawInput: 'tuyển dụng',
+          isCanonicalMatch: false,
+        },
+        {
+          skillId: 'sk-accounting-vas-ifrs',
+          canonicalName: 'Kế toán VAS / IFRS',
+          slug: 'accounting-vas-ifrs',
+          category: 'DOMAIN' as const,
+          rawInput: 'kế toán',
+          isCanonicalMatch: true,
+        },
+      ],
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+
+    const result = runStructuredJdExtraction(pollutedYboxJob);
+    expect(result.seniority.value).toBe('UNSPECIFIED');
+    expect(result.seniority.source).toBe('NOT_FOUND');
+    expect(result.experienceRequirements.minYears).toBeNull();
+    expect(result.experienceRequirements.source).toBe('NOT_FOUND');
+    expect(result.educationRequirements.level).toBeNull();
+    expect(result.educationRequirements.source).toBe('NOT_FOUND');
+    expect(result.responsibilities).toEqual([]);
+
+    const skillNames = [
+      ...result.requiredSkills,
+      ...result.preferredSkills,
+    ].map((s) => s.canonicalName);
+    expect(skillNames).not.toContain('AI / Machine Learning');
+    expect(skillNames).not.toContain('Tuyển dụng (Talent Acquisition)');
+    expect(skillNames).not.toContain('Kế toán VAS / IFRS');
+    expect(skillNames).toContain('Kế toán Tổng hợp');
+  });
 });
 
 describe('Phase 6 — Explainable Skill Gap & Matching Score (0-100 Formula)', () => {

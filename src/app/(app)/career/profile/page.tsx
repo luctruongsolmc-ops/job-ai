@@ -110,7 +110,11 @@ export default function CareerProfilePage() {
             ? Math.round(p.desired_salary_min_vnd / 1_000_000)
             : 0
         );
-        setDesiredWorkMode(p.desired_work_mode || 'HYBRID');
+        setDesiredWorkMode(
+          p.desired_work_mode && p.desired_work_mode !== 'UNSPECIFIED'
+            ? p.desired_work_mode
+            : 'HYBRID'
+        );
         setCareerGoals(p.career_goals || '');
         setEducationEntries(p.education_entries || []);
         setExperienceEntries(p.experience_entries || []);
