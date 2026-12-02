@@ -29,7 +29,7 @@ async function scrapeMarkdownViaFirecrawl(
   apiKey: string
 ): Promise<string> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 18000);
+  const timer = setTimeout(() => controller.abort(), 22000);
   try {
     const res = await fetch('https://api.firecrawl.dev/v1/scrape', {
       method: 'POST',
@@ -41,6 +41,8 @@ async function scrapeMarkdownViaFirecrawl(
         url,
         formats: ['markdown'],
         onlyMainContent: true,
+        // Force live fresh scrape (bypass Firecrawl's default 48-hour cache!)
+        maxAge: 0,
       }),
       signal: controller.signal,
     });

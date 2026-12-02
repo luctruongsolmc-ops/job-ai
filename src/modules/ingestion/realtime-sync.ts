@@ -1151,6 +1151,26 @@ export async function syncRealtimePlatformFeeds(params?: {
   let totalDuplicates = 0;
   const platformReports: PlatformSyncStatus[] = [];
 
+  // Pre-fetch all requested Firecrawl portals in parallel so 3-hour sync finishes in ~10s instead of ~45s
+  const firecrawlPrefetchMap = new Map<
+    FirecrawlPortalCode,
+    Awaited<ReturnType<typeof fetchLiveFirecrawlPortal>>
+  >();
+  if (params?.probeNetwork !== false) {
+    const requestedFc = targetPlatforms.filter(
+      (c): c is FirecrawlPortalCode =>
+        c === 'TOPCV' || c === 'YBOX' || c === 'JOBSGO' || c === 'UPZI'
+    );
+    if (requestedFc.length > 0) {
+      const fcResults = await Promise.all(
+        requestedFc.map((fcCode) => fetchLiveFirecrawlPortal(fcCode))
+      );
+      for (const res of fcResults) {
+        firecrawlPrefetchMap.set(res.platformCode, res);
+      }
+    }
+  }
+
   for (const code of targetPlatforms) {
     const connector = VIETNAM_JOB_CONNECTORS.find((c) => c.code === code)!;
     const { endpointUrl, apiKey } = getPartnerEndpointEnv(code);
@@ -1215,16 +1235,16 @@ export async function syncRealtimePlatformFeeds(params?: {
         code === 'UPZI') &&
       params?.probeNetwork !== false
     ) {
-      const fcResult = await fetchLiveFirecrawlPortal(
-        code as FirecrawlPortalCode
-      );
+      const fcResult =
+        firecrawlPrefetchMap.get(code as FirecrawlPortalCode) ??
+        (await fetchLiveFirecrawlPortal(code as FirecrawlPortalCode));
       if (fcResult.usedFirecrawl && fcResult.rows.length > 0) {
         rowsToIngest = fcResult.rows as unknown as Array<
           Record<string, unknown>
         >;
         connectionMode = 'LIVE_PUBLIC_API';
         httpStatus = 200;
-        statusMessage = `Đã cào trực tiếp ${fcResult.rows.length} tin tuyển dụng mới nhất từ ${connector.domain} qua Firecrawl (tự động lọc trùng).`;
+        statusMessage = `Đã cào trực tiếp ${fcResult.rows.length} tin tuyển dụng mới nhất từ ${connector.domain} qua Firecrawl (live maxAge=0, tự động lọc trùng).`;
       }
     }
 
