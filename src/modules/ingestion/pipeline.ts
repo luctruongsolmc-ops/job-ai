@@ -36,8 +36,7 @@ import {
 } from '@/lib/security/rate-limiter';
 import {
   computeJobFingerprints,
-  checkDuplicateAgainstExisting,
-  type ExistingJobIdentity,
+  canonicalizeJobUrl,
 } from '@/modules/ingestion/deduplication';
 import {
   SEED_INDUSTRIES,
@@ -374,6 +373,29 @@ export function runIngestionPipelineOnRows(params: {
   const duplicateDetails: IngestionBatchSummary['duplicateDetails'] = [];
   const errors: Array<{ row: number; message: string }> = [];
 
+  // Pre-build O(1) dedup lookup maps once instead of O(N*M) scanning 15,000+ jobs per row
+  const byExternalId = new Map<string, number>();
+  const byCanonicalUrl = new Map<string, number>();
+  const byDedupSignature = new Map<string, number>();
+  const byContentHash = new Map<string, number>();
+
+  for (let i = 0; i < jobs.length; i++) {
+    const j = jobs[i]!;
+    if (j.external_id?.trim()) {
+      byExternalId.set(`${j.source_code}::${j.external_id.trim()}`, i);
+    }
+    const normUrl = canonicalizeJobUrl(j.original_url);
+    if (normUrl) {
+      byCanonicalUrl.set(normUrl, i);
+    }
+    if (j.dedup_signature) {
+      byDedupSignature.set(j.dedup_signature, i);
+    }
+    if (j.content_hash) {
+      byContentHash.set(j.content_hash, i);
+    }
+  }
+
   for (let idx = 0; idx < params.rawRows.length; idx++) {
     const rowNum = idx + 1;
     const rawRow = params.rawRows[idx]!;
@@ -434,51 +456,64 @@ export function runIngestionPipelineOnRows(params: {
       originalDescription: validRow.description,
     });
 
-    const existingIdentities: ExistingJobIdentity[] = jobs.map((j) => ({
-      id: j.id,
-      sourceCode: j.source_code,
-      externalId: j.external_id,
-      originalUrl: j.original_url,
-      contentHash: j.content_hash,
-      dedupSignature: j.dedup_signature,
-    }));
+    const candidateExtId = validRow.externalId?.trim() || null;
+    let matchedIdx: number | undefined;
+    let matchReason:
+      | 'EXTERNAL_ID'
+      | 'CANONICAL_URL'
+      | 'DEDUP_SIGNATURE'
+      | 'CONTENT_HASH'
+      | null = null;
 
-    const dupCheck = checkDuplicateAgainstExisting(
-      {
-        sourceCode: params.sourceCode,
-        externalId: validRow.externalId,
-        originalUrl: validRow.originalUrl,
-        companyName: validRow.companyName,
-        normalizedTitle: normTitle.normalizedTitle,
-        provinceCode: normLocation.provinceCode,
-        originalDescription: validRow.description,
-      },
-      fingerprints,
-      existingIdentities
-    );
-
-    if (dupCheck.isDuplicate && dupCheck.matchedJobId) {
-      // Update last_seen_date on matched job and record history
-      const existingIdx = jobs.findIndex((j) => j.id === dupCheck.matchedJobId);
-      if (existingIdx >= 0) {
-        jobs[existingIdx] = {
-          ...jobs[existingIdx]!,
-          last_seen_date: nowIso,
-          updated_at: nowIso,
-        };
+    if (candidateExtId) {
+      const idxHit = byExternalId.get(`${params.sourceCode}::${candidateExtId}`);
+      if (idxHit !== undefined) {
+        matchedIdx = idxHit;
+        matchReason = 'EXTERNAL_ID';
       }
+    }
+    if (matchedIdx === undefined && fingerprints.canonicalUrl) {
+      const idxHit = byCanonicalUrl.get(fingerprints.canonicalUrl);
+      if (idxHit !== undefined) {
+        matchedIdx = idxHit;
+        matchReason = 'CANONICAL_URL';
+      }
+    }
+    if (matchedIdx === undefined) {
+      const idxHit = byDedupSignature.get(fingerprints.dedupSignature);
+      if (idxHit !== undefined) {
+        matchedIdx = idxHit;
+        matchReason = 'DEDUP_SIGNATURE';
+      }
+    }
+    if (matchedIdx === undefined) {
+      const idxHit = byContentHash.get(fingerprints.contentHash);
+      if (idxHit !== undefined) {
+        matchedIdx = idxHit;
+        matchReason = 'CONTENT_HASH';
+      }
+    }
+
+    if (matchedIdx !== undefined) {
+      const matchedJob = jobs[matchedIdx]!;
+      // Update last_seen_date on matched job and record history
+      jobs[matchedIdx] = {
+        ...matchedJob,
+        last_seen_date: nowIso,
+        updated_at: nowIso,
+      };
       history.push({
         id: crypto.randomUUID(),
-        job_id: dupCheck.matchedJobId,
-        change_reason: `RE_IMPORT (${dupCheck.matchReason})`,
+        job_id: matchedJob.id,
+        change_reason: `RE_IMPORT (${matchReason})`,
         recorded_at: nowIso,
       });
       duplicateDetails.push({
         rowNumber: rowNum,
         title: normTitle.normalizedTitle,
         companyName: validRow.companyName,
-        matchedJobId: dupCheck.matchedJobId,
-        reason: dupCheck.matchReason ?? 'DEDUP_SIGNATURE',
+        matchedJobId: matchedJob.id,
+        reason: matchReason ?? 'DEDUP_SIGNATURE',
       });
       continue;
     }
@@ -537,8 +572,18 @@ export function runIngestionPipelineOnRows(params: {
       updated_at: nowIso,
     };
 
+    const newIdx = jobs.length;
     jobs.push(newJob);
     insertedJobs.push(newJob);
+
+    if (newJob.external_id?.trim()) {
+      byExternalId.set(`${newJob.source_code}::${newJob.external_id.trim()}`, newIdx);
+    }
+    if (newJob.original_url) {
+      byCanonicalUrl.set(newJob.original_url, newIdx);
+    }
+    byDedupSignature.set(newJob.dedup_signature, newIdx);
+    byContentHash.set(newJob.content_hash, newIdx);
   }
 
   const batchRecord: DataImportBatchRecord = {

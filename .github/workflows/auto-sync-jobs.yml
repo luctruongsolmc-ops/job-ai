@@ -3,19 +3,33 @@ name: JOBINTEL AI Automated Dual-Schedule Job Sync
 on:
   schedule:
     # Runs every 5 minutes:
-    # - Triggers VietnamWorks live API every 5 minutes
-    # - Triggers TopCV, YBOX, JobsGO, Upzi via Firecrawl every 3 hours (180 min)
+    # - Tier 1: VietnamWorks live API every 5 minutes
+    # - Tier 2: TopCV, YBOX, JobsGO, Upzi via Firecrawl (maxAge=0) every 3 hours (180 min)
     # - Auto-expands storage capacity tier in Supabase PostgreSQL when >= 85% full
     - cron: '*/5 * * * *'
   workflow_dispatch:
 
+concurrency:
+  group: jobintel-auto-sync
+  cancel-in-progress: false
+
 jobs:
   trigger-scheduled-sync:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      APP_URL: ${{ vars.JOBINTEL_APP_URL || 'https://job-ai-navy.vercel.app' }}
     steps:
-      - name: Trigger dual-schedule sync endpoint
-        env:
-          APP_URL: ${{ vars.JOBINTEL_APP_URL || 'https://job-ai-navy.vercel.app' }}
+      - name: Sync Tier 1 — VietnamWorks Live API (5-minute schedule)
         run: |
-          echo "Pinging ${APP_URL}/api/jobs/realtime-sync?cron=1"
-          curl -fsSL --max-time 55 "${APP_URL}/api/jobs/realtime-sync?cron=1"
+          echo "Pinging ${APP_URL}/api/jobs/realtime-sync?cron=1&tier=vietnamworks"
+          curl -fsSL --retry 2 --retry-delay 4 --max-time 50 \
+            "${APP_URL}/api/jobs/realtime-sync?cron=1&tier=vietnamworks"
+          echo ""
+
+      - name: Sync Tier 2 — Firecrawl Portals TopCV/YBOX/JobsGO/Upzi (3-hour schedule)
+        run: |
+          echo "Pinging ${APP_URL}/api/jobs/realtime-sync?cron=1&tier=firecrawl"
+          curl -fsSL --retry 2 --retry-delay 5 --max-time 65 \
+            "${APP_URL}/api/jobs/realtime-sync?cron=1&tier=firecrawl"
+          echo ""

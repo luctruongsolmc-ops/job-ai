@@ -15,6 +15,7 @@ import {
 } from '@/lib/security/auth-guard';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 type SyncablePlatformCode =
   | 'TOPCV'
@@ -51,14 +52,24 @@ const RealtimeSyncBodySchema = z.object({
     .optional(),
 });
 
-async function executeScheduledDualTierSync(vietnamWorksPages: number) {
+type CronTierFilter = 'all' | 'vietnamworks' | 'firecrawl';
+
+async function executeScheduledDualTierSync(
+  vietnamWorksPages: number,
+  tierFilter: CronTierFilter = 'all'
+) {
   const schedule = await getCloudSyncScheduleState();
   const hydrated = await ensureJobStoreHydratedFromCloud();
 
   const duePlatforms: SyncablePlatformCode[] = [];
-  const runVnw = !schedule || schedule.vnwIsDue || hydrated.jobs.length === 0;
+  const allowVnw = tierFilter === 'all' || tierFilter === 'vietnamworks';
+  const allowFirecrawl = tierFilter === 'all' || tierFilter === 'firecrawl';
+
+  const runVnw =
+    allowVnw && (!schedule || schedule.vnwIsDue || hydrated.jobs.length === 0);
   const runFirecrawl =
-    !schedule || schedule.firecrawlIsDue || hydrated.jobs.length === 0;
+    allowFirecrawl &&
+    (!schedule || schedule.firecrawlIsDue || hydrated.jobs.length === 0);
 
   if (runVnw) duePlatforms.push('VIETNAMWORKS');
   if (runFirecrawl) duePlatforms.push(...FIRECRAWL_PORTALS);
@@ -108,18 +119,26 @@ async function executeScheduledDualTierSync(vietnamWorksPages: number) {
 }
 
 export async function GET(request: NextRequest) {
-  const state = await ensureJobStoreHydratedFromCloud();
-  const schedule = await getCloudSyncScheduleState();
-
-  // Support external/GitHub Actions Cron (`GET /api/jobs/realtime-sync?cron=1`)
+  // Support external/GitHub Actions Cron (`GET /api/jobs/realtime-sync?cron=1[&tier=vietnamworks|firecrawl]`)
   // Automatically enforces 5-min VietnamWorks rule & 3-hour Firecrawl (TopCV/YBOX/JobsGO/Upzi) rule
   const isCronTrigger = request.nextUrl.searchParams.get('cron') === '1';
   if (isCronTrigger) {
-    const result = await executeScheduledDualTierSync(2);
+    const rawTier = (
+      request.nextUrl.searchParams.get('tier') || 'all'
+    ).toLowerCase();
+    const tierFilter: CronTierFilter =
+      rawTier === 'vietnamworks'
+        ? 'vietnamworks'
+        : rawTier === 'firecrawl'
+        ? 'firecrawl'
+        : 'all';
+
+    const result = await executeScheduledDualTierSync(2, tierFilter);
     if (result.skipped) {
       return NextResponse.json({
         success: true,
         cronTriggered: true,
+        tier: tierFilter,
         skipped: true,
         reason: result.reason,
         data: {
@@ -131,6 +150,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       cronTriggered: true,
+      tier: tierFilter,
       ranTiers: result.ranTiers,
       data: {
         ...result.report,
@@ -138,6 +158,9 @@ export async function GET(request: NextRequest) {
       },
     });
   }
+
+  const state = await ensureJobStoreHydratedFromCloud();
+  const schedule = await getCloudSyncScheduleState();
 
   const platforms = VIETNAM_JOB_CONNECTORS.map((c) => {
     const count = state.jobs.filter(
