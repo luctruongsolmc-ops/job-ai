@@ -31,6 +31,93 @@ interface WidgetMessage {
   payload?: CopilotChatResponse;
 }
 
+/**
+ * Lightweight, XSS-safe Markdown renderer for Gemini-style chat responses
+ * (headings, bold, italic, inline code, bullet & numbered lists).
+ */
+function renderInlineMarkdown(line: string): React.ReactNode[] {
+  const parts = line.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold text-slate-900">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      return (
+        <code
+          key={idx}
+          className="rounded bg-slate-200/80 px-1 py-0.5 font-mono text-[11px] text-slate-900"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return (
+        <em key={idx} className="italic text-slate-700">
+          {part.slice(1, -1)}
+        </em>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
+function FormattedCopilotMarkdown({ text }: { text: string }) {
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  return (
+    <div className="space-y-1.5 text-xs leading-relaxed text-slate-800">
+      {lines.map((rawLine, idx) => {
+        const line = rawLine.trim();
+        if (!line) return <div key={idx} className="h-1" />;
+
+        const headingMatch = line.match(/^#{1,3}\s+(.+)$/);
+        if (headingMatch?.[1]) {
+          return (
+            <h4
+              key={idx}
+              className="pt-1 text-[13px] font-bold tracking-tight text-slate-900"
+            >
+              {renderInlineMarkdown(headingMatch[1])}
+            </h4>
+          );
+        }
+
+        const bulletMatch = line.match(/^[-*•]\s+(.+)$/);
+        if (bulletMatch?.[1]) {
+          return (
+            <div key={idx} className="flex items-start gap-2 pl-1">
+              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-600" />
+              <span className="flex-1">
+                {renderInlineMarkdown(bulletMatch[1])}
+              </span>
+            </div>
+          );
+        }
+
+        const numberedMatch = line.match(/^(\d+)\.\s+(.+)$/);
+        if (numberedMatch?.[1] && numberedMatch[2]) {
+          return (
+            <div key={idx} className="flex items-start gap-2 pl-1">
+              <span className="min-w-[16px] font-bold text-blue-700">
+                {numberedMatch[1]}.
+              </span>
+              <span className="flex-1">
+                {renderInlineMarkdown(numberedMatch[2])}
+              </span>
+            </div>
+          );
+        }
+
+        return <p key={idx}>{renderInlineMarkdown(line)}</p>;
+      })}
+    </div>
+  );
+}
+
 const QUICK_STARTERS = [
   {
     icon: BarChart3,
@@ -67,10 +154,10 @@ export function FloatingCopilotWidget() {
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState<WidgetMessage[]>([]);
 
-  // Free Draggable Position State (Default: Bottom-Left corner as requested)
+  // Free Draggable Position State (Default: 2/3 height on the left edge of the screen)
   const [position, setPosition] = useState<{ x: number; y: number }>({
-    x: 20,
-    y: 520,
+    x: 16,
+    y: 480,
   });
   const [isDragging, setIsDragging] = useState(false);
   const dragStartRef = useRef<{
@@ -83,11 +170,12 @@ export function FloatingCopilotWidget() {
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    // Initialize default position at bottom-left of viewport on client mount
+    // Initialize compact launcher neatly at 2/3 height on the left edge of the viewport
     if (typeof window !== 'undefined') {
+      const targetY = Math.round(window.innerHeight * (2 / 3)) - 22;
       setPosition({
-        x: 20,
-        y: Math.max(80, window.innerHeight - 76),
+        x: 16,
+        y: Math.min(Math.max(72, targetY), window.innerHeight - 60),
       });
     }
   }, []);
@@ -165,7 +253,7 @@ export function FloatingCopilotWidget() {
         body: JSON.stringify({
           message: trimmed,
           customCvText: customCvText.trim() || undefined,
-          history: messages.slice(-6).map((m) => ({
+          history: messages.slice(-10).map((m) => ({
             role: m.role,
             content: m.text,
           })),
@@ -229,7 +317,7 @@ export function FloatingCopilotWidget() {
   return (
     <>
       {!open ? (
-        /* Draggable Floating Button at Left Corner (Can be dragged anywhere on screen) */
+        /* Compact Icon-Only Draggable Gemini AI Launcher (Default: 2/3 Left Edge) */
         <button
           type="button"
           onPointerDown={handlePointerDown}
@@ -240,18 +328,17 @@ export function FloatingCopilotWidget() {
             top: `${position.y}px`,
             touchAction: 'none',
           }}
-          title="Kéo để di chuyển nút Chat tới bất kỳ vị trí nào, hoặc bấm để mở AI Career Copilot"
-          className={`fixed z-50 flex select-none items-center gap-2.5 rounded-full bg-slate-900 px-4 py-3 text-xs font-bold text-white shadow-2xl ring-2 ring-blue-500/60 transition-all hover:bg-slate-800 ${
-            isDragging ? 'cursor-grabbing opacity-90 scale-105' : 'cursor-grab'
+          aria-label="Mở Trợ lý AI"
+          title="Trợ lý AI — Bấm để trò chuyện hoặc kéo để di chuyển"
+          className={`group fixed z-50 flex h-11 w-11 select-none items-center justify-center rounded-full bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 text-white shadow-lg shadow-blue-600/30 ring-2 ring-white/90 transition-transform duration-150 hover:scale-105 hover:shadow-xl hover:shadow-blue-600/40 ${
+            isDragging ? 'cursor-grabbing scale-110 opacity-90' : 'cursor-pointer'
           }`}
         >
-          <GripHorizontal className="h-4 w-4 text-slate-400" />
-          <img
-            src="/brand-logo.jpg"
-            alt="AI Career Copilot Avatar"
-            className="h-7 w-7 rounded-full border border-slate-700 bg-white object-contain p-0.5"
+          <Sparkles className="h-5 w-5 transition-transform duration-200 group-hover:rotate-12" />
+          <span
+            aria-hidden="true"
+            className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-400"
           />
-          <span>AI Career Copilot</span>
         </button>
       ) : (
         /* Draggable & Resizable Intelligent Chat Window */
@@ -276,21 +363,18 @@ export function FloatingCopilotWidget() {
           >
             <div className="flex items-center gap-2.5">
               <GripHorizontal className="h-4 w-4 text-slate-400" />
-              <img
-                src="/brand-logo.jpg"
-                alt="AI Career Copilot Logo"
-                className="h-8 w-8 rounded-lg border border-slate-700 bg-white object-contain p-0.5"
-              />
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 via-indigo-500 to-violet-600 text-white shadow-xs">
+                <Sparkles className="h-4 w-4" />
+              </div>
               <div>
                 <div className="flex items-center gap-1.5">
-                  <p className="text-xs font-bold">AI Career Copilot</p>
-                  <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
-                    545+ Live Jobs
+                  <p className="text-xs font-bold">Trợ lý AI</p>
+                  <span className="rounded bg-blue-500/20 px-1.5 py-0.5 font-mono text-[10px] text-blue-300">
+                    Gemini AI
                   </span>
                 </div>
                 <p className="text-[10px] text-slate-300">
-                  Kéo thanh này để di chuyển • Phân tích Xu hướng • Tìm việc •
-                  CV
+                  Hỏi đáp thông minh • Thị trường • Tìm việc • CV • Phỏng vấn
                 </p>
               </div>
             </div>
@@ -441,38 +525,42 @@ export function FloatingCopilotWidget() {
                   </div>
                 ) : (
                   <div className="w-full space-y-3 rounded-2xl border border-slate-200 bg-slate-50/90 p-3.5 text-slate-800">
-                    <div className="flex items-center gap-2 border-b border-slate-200/80 pb-2">
-                      <img
-                        src="/brand-logo.jpg"
-                        alt="Copilot Avatar"
-                        className="h-6 w-6 rounded-full border border-slate-200 bg-white object-contain p-0.5"
-                      />
-                      <span className="text-[11px] font-bold text-slate-900">
-                        JOBINTEL AI Career Copilot
-                      </span>
-                    </div>
-                    {/* Deep Question Analysis Trace Header */}
-                    {m.payload?.questionAnalysis && (
-                      <div className="flex items-start gap-1.5 rounded-xl border border-blue-200/80 bg-blue-50/70 px-2.5 py-1.5 text-[11px] text-blue-950">
-                        <Search
-                          aria-hidden="true"
-                          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600"
-                        />
-                        <div>
-                          <span className="font-bold text-blue-700">
-                            Phân tích câu hỏi:{' '}
-                          </span>
-                          <span>
-                            {m.payload.questionAnalysis.understoodSummaryVi}
-                          </span>
+                    <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 pb-2">
+                      <div className="flex items-center gap-2">
+                        <div className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 text-white">
+                          <Sparkles className="h-3.5 w-3.5" />
                         </div>
+                        <span className="text-[11px] font-bold text-slate-900">
+                          JOBINTEL AI
+                        </span>
                       </div>
-                    )}
-
-                    {/* Main Structured Answer */}
-                    <div className="whitespace-pre-line leading-relaxed">
-                      {m.text}
+                      {m.payload?.aiEngine === 'GEMINI_LIVE' && (
+                        <span className="rounded-full bg-blue-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-blue-700">
+                          Gemini Live
+                        </span>
+                      )}
                     </div>
+                    {/* Deep Question Analysis Trace Header (for market/job/CV queries) */}
+                    {m.payload?.questionAnalysis &&
+                      m.payload.intent !== 'GENERAL_CAREER_COACHING' && (
+                        <div className="flex items-start gap-1.5 rounded-xl border border-blue-200/80 bg-blue-50/70 px-2.5 py-1.5 text-[11px] text-blue-950">
+                          <Search
+                            aria-hidden="true"
+                            className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600"
+                          />
+                          <div>
+                            <span className="font-bold text-blue-700">
+                              Phân tích câu hỏi:{' '}
+                            </span>
+                            <span>
+                              {m.payload.questionAnalysis.understoodSummaryVi}
+                            </span>
+                          </div>
+                        </div>
+                      )}
+
+                    {/* Main Structured Answer (Clean Markdown) */}
+                    <FormattedCopilotMarkdown text={m.text} />
 
                     {/* CV Strengths & Market Skill Gaps Card */}
                     {m.payload?.cvAnalysis &&

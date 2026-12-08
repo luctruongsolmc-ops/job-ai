@@ -6,6 +6,9 @@ import {
 import { checkSlidingWindowRateLimit } from '@/lib/security/rate-limiter';
 import { ensureJobStoreHydratedFromCloud } from '@/modules/ingestion/cloud-job-store';
 
+export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
+
 export async function POST(request: NextRequest) {
   try {
     await ensureJobStoreHydratedFromCloud();

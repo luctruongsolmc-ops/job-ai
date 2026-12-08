@@ -58,6 +58,7 @@ export type CopilotIntent =
   | 'CV_ANALYSIS'
   | 'SALARY_INSIGHT'
   | 'SKILL_GAP_ROADMAP'
+  | 'GENERAL_CAREER_COACHING'
   | 'COMPREHENSIVE_ADVISORY';
 
 export interface QuestionAnalysisTrace {
@@ -125,6 +126,7 @@ export interface CopilotCvAnalysisCard {
 
 export interface CopilotChatResponse {
   intent: CopilotIntent;
+  aiEngine?: 'GEMINI_LIVE' | 'OPENAI_LIVE' | 'DETERMINISTIC_RAG';
   questionAnalysis: QuestionAnalysisTrace;
   answerMarkdown: string;
   dataProvenanceNote: string;
@@ -188,6 +190,14 @@ export function classifyCopilotIntent(
     )
   ) {
     return 'JOB_SEARCH';
+  }
+
+  if (
+    /(?:^|[^\p{L}\p{N}])(?:xin chào|chào bạn|chào|hello|hi|phỏng vấn|interview|cover letter|thư xin việc|email ứng tuyển|đàm phán|deal lương|cách viết|giải thích|là gì|so sánh|tư vấn|góp ý|mẹo|tips|làm sao|như thế nào|viết giúp|giúp tôi)(?:$|[^\p{L}\p{N}])/iu.test(
+      lower
+    )
+  ) {
+    return 'GENERAL_CAREER_COACHING';
   }
 
   return 'COMPREHENSIVE_ADVISORY';
@@ -370,6 +380,7 @@ export function analyzeUserQuestionDeeply(
     CV_ANALYSIS: 'Đánh giá chuyên sâu CV & Hồ sơ năng lực',
     SALARY_INSIGHT: 'Phân tích dải lương & đãi ngộ thị trường',
     SKILL_GAP_ROADMAP: 'Đối chiếu khoảng cách kỹ năng & lộ trình nâng cấp',
+    GENERAL_CAREER_COACHING: 'Tư vấn nghề nghiệp, phỏng vấn & hỏi đáp AI',
     COMPREHENSIVE_ADVISORY: 'Tư vấn tổng hợp Thị trường • Việc làm • Hồ sơ CV',
   };
   summaryParts.push(`Mục tiêu: ${intentLabelMap[primaryIntent]}`);
@@ -701,6 +712,64 @@ ${gapText}
 3. **Khuyến nghị Nâng cấp CV & Ứng tuyển:**
    - ${cvAnalysis.overallReadinessNote}
    - Dưới đây là **${scoredJobs.length} vị trí việc làm** có điểm **Matching Score (0–100)** cao nhất với CV của bạn ngay lúc này.`;
+  } else if (intent === 'GENERAL_CAREER_COACHING') {
+    const isGreeting =
+      /^(?:xin\s*chào|chào(?:\s*bạn|\s*ai|\s*em|\s*anh|\s*chị)?|hello|hi|hey)\b/iu.test(
+        cleanMessage
+      );
+    const isInterview = /phỏng\s*vấn|interview/iu.test(cleanMessage);
+    const isCoverLetter = /thư\s*xin\s*việc|cover\s*letter|email\s*ứng\s*tuyển/iu.test(
+      cleanMessage
+    );
+    const isNegotiation = /đàm\s*phán|deal\s*lương/iu.test(cleanMessage);
+
+    if (isGreeting) {
+      answerMarkdown = `Xin chào **${effectiveName}**! Tôi là trợ lý AI của **JOBINTEL AI** — kết nối trực tiếp với **${marketSnapshot.totalActiveJobs.toLocaleString('vi-VN')} tin tuyển dụng thực tế** từ TopCV, VietnamWorks, YBOX, JobsGO & Upzi.
+
+Bạn có thể hỏi tôi bất kỳ điều gì như một trợ lý thông minh:
+- **Phân tích thị trường & mức lương** theo ngành, tỉnh/thành, cấp bậc
+- **Tìm việc phù hợp nhất** với kỹ năng hoặc CV bạn dán vào
+- **Luyện phỏng vấn, viết thư xin việc / email ứng tuyển, đàm phán lương**
+- **Tư vấn lộ trình nâng cấp kỹ năng** hoặc chuyển ngành dựa trên dữ liệu thực tế
+
+Bạn muốn bắt đầu với câu hỏi nào?`;
+    } else if (isInterview) {
+      answerMarkdown = `### 🎤 Chiến lược Chuẩn bị Phỏng vấn Chuyên sâu (${effectiveName})
+Dựa trên hồ sơ hiện tại (**${cvAnalysis.headline}**, **${effectiveExpYears} năm KN**) và yêu cầu thực tế từ thị trường:
+
+1. **Cấu trúc trả lời theo mô hình STAR (Situation – Task – Action – Result):**
+   - Nhấn mạnh con số định lượng ở phần *Result* (ví dụ: giảm thời gian xử lý, tăng hiệu suất, tối ưu chi phí).
+2. **Trọng tâm chuyên môn nên chuẩn bị kỹ:**
+   - **Điểm mạnh trong hồ sơ:** ${cvAnalysis.topStrengths.map((s) => `**${s.name}**`).join(', ') || 'Chuyên môn cốt lõi theo JD'}.
+   - **Câu hỏi dễ bị xoáy vào kỹ năng thị trường chuộng:** ${cvAnalysis.marketDemandGaps.slice(0, 3).map((g) => `**${g.skillName}**`).join(', ') || 'Các tình huống thực chiến & phối hợp liên phòng ban'}.
+3. **Câu hỏi ngược lại nhà tuyển dụng để ghi điểm:**
+   - *"Trong 90 ngày đầu tiên, kết quả cụ thể nào sẽ chứng minh người đảm nhận vị trí này thành công?"*
+
+Nếu bạn gửi tên vị trí cụ thể hoặc dán JD vào đây, tôi sẽ đóng vai nhà tuyển dụng đặt bộ câu hỏi phỏng vấn sát thực tế + gợi ý cách trả lời chuẩn cho bạn!`;
+    } else if (isCoverLetter) {
+      const topMatch = scoredJobs[0];
+      answerMarkdown = `### ✉️ Khung Email / Thư Ứng tuyển Ấn tượng (${effectiveName})
+- **Tiêu đề gợi ý:** \`[Ứng tuyển ${topMatch?.title || cvAnalysis.headline}] - ${effectiveName} - ${effectiveExpYears} năm kinh nghiệm\`
+- **Đoạn 1 (Mở đầu trực diện):** Nêu rõ vị trí ứng tuyển và 1 thành tựu nổi bật nhất gắn với **${cvAnalysis.topStrengths.slice(0, 2).map((s) => s.name).join(' & ') || 'chuyên môn của bạn'}**.
+- **Đoạn 2 (Giá trị mang lại):** Kết nối kinh nghiệm thực tế của bạn với bài toán của doanh nghiệp, kèm số liệu kết quả cụ thể.
+- **Đoạn 3 (Kêu gọi hành động):** Đề xuất lịch trao đổi ngắn 15–20 phút và đính kèm CV.
+
+Bạn hãy cho tôi biết **tên vị trí & công ty mục tiêu**, tôi sẽ viết hoàn chỉnh 100% bức thư/email ứng tuyển cá nhân hóa ngay cho bạn.`;
+    } else if (isNegotiation) {
+      answerMarkdown = `### 💼 Chiến lược Đàm phán Lương Dựa trên Dữ liệu Thực tế
+- **Mức tham chiếu thị trường hiện tại:** ${salarySummaryLine}.
+- **Nguyên tắc 3 bước khi deal lương:**
+  1. **Neo khoảng lương (Anchor Range):** Đưa ra khoảng lương có cận dưới là mức bạn thực sự hài lòng (dựa trên P50–P75 thị trường thay vì cảm tính).
+  2. **Chứng minh ROI:** Gắn mức đề xuất với kỹ năng hiếm bạn sở hữu (**${cvAnalysis.topStrengths.slice(0, 3).map((s) => s.name).join(', ') || 'kinh nghiệm thực chiến'}**).
+  3. **Đàm phán tổng đãi ngộ (Total Comp):** Nếu ngân sách lương cứng bị trần, thương lượng thêm thưởng KPI, review lương sau 6 tháng hoặc chế độ Hybrid/Remote.`;
+    } else {
+      answerMarkdown = `Tôi đã tiếp nhận câu hỏi của bạn (**"${cleanMessage}"**). Dựa trên dữ liệu thị trường thực tế (**${marketSnapshot.totalActiveJobs.toLocaleString('vi-VN')} tin tuyển dụng** từ **${marketSnapshot.totalCompaniesHiring.toLocaleString('vi-VN')} doanh nghiệp**, mức lương trung vị ${salarySummaryLine}):
+
+- **Top kỹ năng đang có nhu cầu cao nhất:** ${topSkillsLine || 'Đang cập nhật'}.
+- **Top ngành nghề tuyển dụng mạnh nhất:** ${topIndustriesLine || 'Đang cập nhật'}.
+
+Bạn có thể hỏi sâu hơn theo vị trí, địa điểm, mức lương mong muốn hoặc dán CV/JD cụ thể để tôi phân tích chi tiết như một trợ lý nghề nghiệp riêng cho bạn.`;
+    }
   } else {
     // JOB_SEARCH or COMPREHENSIVE_ADVISORY
     const topMatch = scoredJobs[0];
@@ -727,42 +796,151 @@ Tôi đã phân tích yêu cầu của bạn (**${questionAnalysis.understoodSum
 - **Toàn cảnh thị trường liên quan:** Mức lương trung vị hiện ở mức ${salarySummaryLine}. Top kỹ năng được yêu cầu: ${topSkillsLine}.`;
   }
 
-  // Optional live Gemini LLM synthesis when GEMINI_API_KEY is configured in .env.local
+  // Live Multi-Turn Gemini Synthesis (with automatic model fallback + OpenAI backup)
   const config = getServerConfig();
-  if (config.geminiApiKey && config.aiProvider === 'gemini') {
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 12000);
-      const llmPrompt = `Bạn là AI Career Copilot của nền tảng JOBINTEL AI tại Việt Nam.
-Quy tắc bắt buộc: Tuyệt đối KHÔNG tự bịa số liệu. Chỉ sử dụng số liệu thực tế trong CONTEXT dưới đây để trả lời câu hỏi của người dùng bằng tiếng Việt chuyên nghiệp, rõ ràng, có cấu trúc Markdown.
-PHÂN TÍCH CÂU HỎI: ${questionAnalysis.understoodSummaryVi}
-CONTEXT THỊ TRƯỜNG: Tổng số việc làm=${marketSnapshot.totalActiveJobs} (Real=${marketSnapshot.realVerifiedCount}, Sample=${marketSnapshot.sampleDataCount}), Doanh nghiệp=${marketSnapshot.totalCompaniesHiring}, Lương trung vị=${marketSnapshot.medianSalaryMillionVnd ?? 'Insufficient Data'} triệu VNĐ (cỡ mẫu n=${marketSnapshot.salarySampleSize}, P25=${marketSnapshot.p25SalaryMillionVnd}M, P75=${marketSnapshot.p75SalaryMillionVnd}M). Top kỹ năng=${topSkillsLine}.
-CONTEXT HỒ SƠ ỨNG VIÊN: Tên=${cvAnalysis.candidateName}, Cấp bậc=${cvAnalysis.seniority}, Kinh nghiệm=${cvAnalysis.experienceYears} năm, Kỹ năng mạnh=${cvAnalysis.topStrengths.map((s) => `${s.name}(Lv.${s.level})`).join(', ')}, Kỹ năng thiếu so với thị trường=${cvAnalysis.marketDemandGaps.map((g) => `${g.skillName}(${g.marketJobCount} tin)`).join(', ')}.
-TOP VIỆC LÀM PHÙ HỢP: ${scoredJobs.map((j) => `${j.title} tại ${j.companyName} (Match ${j.matchScore}/100, Lương: ${j.salaryDisplay}, Đã khớp: ${j.matchedSkills.join('/')}, Thiếu: ${j.missingSkills.join('/')})`).join(' | ')}.
-CÂU HỎI NGƯỜI DÙNG: ${cleanMessage}`;
+  const isTestEnv = Boolean(process.env.VITEST) || process.env.NODE_ENV === 'test';
+  let aiEngine: 'GEMINI_LIVE' | 'OPENAI_LIVE' | 'DETERMINISTIC_RAG' =
+    'DETERMINISTIC_RAG';
 
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${config.aiModelName}:generateContent?key=${config.geminiApiKey}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: llmPrompt }] }],
-          }),
-          signal: controller.signal,
-        }
+  if (!isTestEnv && (config.geminiApiKey || config.openaiApiKey)) {
+    const systemPrompt = `Bạn là Trợ lý AI thông minh (phong cách Google Gemini) tích hợp trong nền tảng JOBINTEL AI — Nền tảng Tình báo Thị trường Lao động Việt Nam.
+
+PHONG CÁCH & NĂNG LỰC TRẢ LỜI:
+- Giao tiếp tự nhiên, thông minh, linh hoạt, thấu hiểu ngữ cảnh hội thoại nhiều lượt (multi-turn) giống hệt Gemini.
+- Có thể trả lời xuất sắc MỌI câu hỏi của người dùng: phân tích thị trường lao động, so sánh lương, tìm & đánh giá việc làm, sửa CV, viết thư xin việc / email ứng tuyển, luyện phỏng vấn, đàm phán lương, định hướng chuyển ngành, giải thích khái niệm chuyên môn, hay hỏi đáp tổng quát.
+- Trình bày mạch lạc bằng Markdown gọn đẹp (tiêu đề ngắn, in đậm ý chính, danh sách gạch đầu dòng rõ ràng, đi thẳng vào trọng tâm, không dài dòng máy móc).
+- Trả lời bằng tiếng Việt (hoặc tiếng Anh nếu người dùng hỏi bằng tiếng Anh).
+
+QUY TẮC ZERO-HALLUCINATION (BẮT BUỘC):
+- Khi trích dẫn số liệu thị trường, mức lương, số lượng tin tuyển dụng hoặc thông tin việc làm từ JOBINTEL AI, CHỈ dùng đúng con số trong DỮ LIỆU THỰC TẾ bên dưới — tuyệt đối KHÔNG tự bịa số liệu hay tên công ty không có trong context.
+- Nếu dữ liệu lương là "Insufficient Data" hoặc thông tin không có trong context, hãy nói rõ trung thực.
+
+=== DỮ LIỆU THỰC TẾ TỪ HỆ THỐNG JOBINTEL AI ===
+- Phân tích truy vấn: ${questionAnalysis.understoodSummaryVi}
+- Tổng quan phạm vi liên quan: ${marketSnapshot.totalActiveJobs} tin tuyển dụng đang mở từ ${marketSnapshot.totalCompaniesHiring} doanh nghiệp (Real Verified: ${marketSnapshot.realVerifiedCount}).
+- Thống kê lương: ${marketSnapshot.salaryStatus === 'AVAILABLE' ? `Trung vị ${marketSnapshot.medianSalaryMillionVnd} triệu VNĐ/tháng (P25=${marketSnapshot.p25SalaryMillionVnd}M, P75=${marketSnapshot.p75SalaryMillionVnd}M, n=${marketSnapshot.salarySampleSize})` : `Insufficient Data (n=${marketSnapshot.salarySampleSize}/5)`}.
+- Top ngành nghề: ${topIndustriesLine || 'Chưa có'}.
+- Top địa điểm: ${topLocationsLine || 'Chưa có'}.
+- Top kỹ năng thị trường yêu cầu: ${topSkillsLine || 'Chưa có'}.
+- Hồ sơ ứng viên hiện tại: Tên=${cvAnalysis.candidateName}, Vị trí=${cvAnalysis.headline}, Cấp bậc=${cvAnalysis.seniority}, Kinh nghiệm=${cvAnalysis.experienceYears} năm, Học vấn=${cvAnalysis.education}, Kỹ năng mạnh=${cvAnalysis.topStrengths.map((s) => `${s.name} (Lv.${s.level}/5)`).join(', ') || 'Chưa cập nhật'}, Kỹ năng thiếu so với thị trường=${cvAnalysis.marketDemandGaps.map((g) => `${g.skillName} (${g.marketJobCount} tin)`).join(', ') || 'Không đáng kể'}.
+- Top việc làm khớp nhất hiện có: ${scoredJobs.slice(0, 5).map((j, i) => `#${i + 1} ${j.title} @ ${j.companyName} (${j.provinceName}, ${j.workMode}, Lương: ${j.salaryDisplay}, Nguồn: ${j.sourceName}, Match: ${j.matchScore}/100, Khớp: [${j.matchedSkills.join(', ')}], Thiếu: [${j.missingSkills.join(', ')}])`).join(' || ') || 'Không có việc làm khớp trực tiếp'}.`;
+
+    const recentHistory = (req.history ?? []).slice(-10);
+    const attachedCv = req.customCvText?.trim() || '';
+
+    // 1. Primary: Google Gemini Multi-Turn API with automatic model fallback
+    if (config.geminiApiKey) {
+      const geminiModels = Array.from(
+        new Set([
+          config.aiModelName || 'gemini-2.5-flash',
+          'gemini-2.0-flash',
+          'gemini-1.5-flash',
+        ])
       );
-      clearTimeout(timer);
-      if (res.ok) {
-        const json = await res.json();
-        const llmText =
-          json?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-        if (llmText && llmText.length > 40) {
-          answerMarkdown = llmText;
+
+      const geminiContents = [
+        ...recentHistory.map((h) => ({
+          role: h.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: sanitizeUntrustedInput(h.content).slice(0, 2000) }],
+        })),
+        {
+          role: 'user',
+          parts: [
+            {
+              text: attachedCv
+                ? `${cleanMessage}\n\n[Nội dung CV người dùng đính kèm]:\n${attachedCv.slice(0, 4000)}`
+                : cleanMessage,
+            },
+          ],
+        },
+      ];
+
+      for (const modelName of geminiModels) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 18000);
+        try {
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${config.geminiApiKey}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                systemInstruction: {
+                  parts: [{ text: systemPrompt }],
+                },
+                contents: geminiContents,
+                generationConfig: {
+                  temperature: 0.45,
+                  topP: 0.9,
+                  maxOutputTokens: 1600,
+                },
+              }),
+              signal: controller.signal,
+            }
+          );
+          clearTimeout(timer);
+          if (res.ok) {
+            const json = await res.json();
+            const llmText = json?.candidates?.[0]?.content?.parts
+              ?.map((p: { text?: string }) => p.text ?? '')
+              .join('')
+              .trim();
+            if (llmText && llmText.length >= 20) {
+              answerMarkdown = llmText;
+              aiEngine = 'GEMINI_LIVE';
+              break;
+            }
+          }
+        } catch {
+          clearTimeout(timer);
+          // Try next Gemini model in fallback chain
         }
       }
-    } catch {
-      // Fallback seamlessly to deterministic data-grounded markdown report
+    }
+
+    // 2. Secondary Backup: OpenAI Chat Completions if Gemini was unavailable/rate-limited
+    if (aiEngine === 'DETERMINISTIC_RAG' && config.openaiApiKey) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 16000);
+      try {
+        const res = await fetch('https://api.openai.com/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${config.openaiApiKey}`,
+          },
+          body: JSON.stringify({
+            model: 'gpt-4o-mini',
+            temperature: 0.45,
+            max_tokens: 1500,
+            messages: [
+              { role: 'system', content: systemPrompt },
+              ...recentHistory.map((h) => ({
+                role: h.role,
+                content: sanitizeUntrustedInput(h.content).slice(0, 2000),
+              })),
+              {
+                role: 'user',
+                content: attachedCv
+                  ? `${cleanMessage}\n\n[Nội dung CV đính kèm]:\n${attachedCv.slice(0, 4000)}`
+                  : cleanMessage,
+              },
+            ],
+          }),
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+        if (res.ok) {
+          const json = await res.json();
+          const llmText = json?.choices?.[0]?.message?.content?.trim();
+          if (llmText && llmText.length >= 20) {
+            answerMarkdown = llmText;
+            aiEngine = 'OPENAI_LIVE';
+          }
+        }
+      } catch {
+        clearTimeout(timer);
+      }
     }
   }
 
@@ -772,13 +950,19 @@ CÂU HỎI NGƯỜI DÙNG: ${cleanMessage}`;
       ? [
           'Tìm 5 việc làm khớp nhất với các kỹ năng mạnh trong CV của tôi',
           'Tôi nên học kỹ năng nào trước để tăng lương nhanh nhất?',
-          'Báo cáo mức lương trung vị theo từng cấp bậc Junior, Middle, Senior',
+          'Viết giúp tôi một đoạn giới thiệu bản thân (Summary) ấn tượng cho CV',
         ]
       : intent === 'JOB_SEARCH'
       ? [
           'Phân tích CV của tôi còn thiếu những kỹ năng gì so với các việc làm trên?',
-          'Báo cáo xu hướng tuyển dụng và mức lương trung vị tại TP.HCM & Hà Nội',
-          'Tìm các công việc làm việc Hybrid hoặc Remote lương cao',
+          'Viết email ứng tuyển chuyên nghiệp cho vị trí phù hợp số #1',
+          'Luyện phỏng vấn cho vị trí phù hợp nhất với tôi',
+        ]
+      : intent === 'GENERAL_CAREER_COACHING'
+      ? [
+          'Tìm các việc làm phù hợp nhất với hồ sơ hiện tại của tôi',
+          'Báo cáo xu hướng thị trường và mức lương trung vị mới nhất',
+          'Gợi ý 5 câu hỏi phỏng vấn khó kèm cách trả lời chuẩn STAR',
         ]
       : [
           'Tìm cho tôi các việc làm phù hợp nhất với CV hiện tại',
@@ -786,13 +970,19 @@ CÂU HỎI NGƯỜI DÙNG: ${cleanMessage}`;
           'So sánh nhu cầu tuyển dụng và mức lương giữa các ngành nghề',
         ];
 
+  const shouldAttachJobCards =
+    intent !== 'GENERAL_CAREER_COACHING' ||
+    questionAnalysis.detectedRoles.length > 0 ||
+    questionAnalysis.detectedSkills.length > 0;
+
   return {
     intent,
+    aiEngine,
     questionAnalysis,
     answerMarkdown,
     dataProvenanceNote: `Truy vấn trực tiếp trên ${marketSnapshot.totalActiveJobs} bản ghi (${marketSnapshot.realVerifiedCount} tin thực tế từ Live API & ${marketSnapshot.sampleDataCount} tin mẫu).`,
     marketSnapshot,
-    recommendedJobs: scoredJobs,
+    recommendedJobs: shouldAttachJobCards ? scoredJobs : [],
     cvAnalysis,
     followUpSuggestions,
     generatedAt: new Date().toISOString(),
