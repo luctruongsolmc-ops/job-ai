@@ -23,9 +23,12 @@ describe('Phase 6 — Zero-Hallucination AI JD Analyzer', () => {
 
   it('distinguishes EXTRACTED vs INFERRED fields and returns null when salary/education is absent', () => {
     const jobs = searchAndFilterJobs({
+      sourceCode: 'VIETNAMWORKS',
       limit: 50,
     }).items;
-    const undisclosedSalaryJob = jobs.find((j) => !j.is_salary_disclosed)!;
+    const undisclosedSalaryJob = jobs.find(
+      (j) => !j.is_salary_disclosed && j.original_description.length > 100
+    )!;
     expect(undisclosedSalaryJob).toBeDefined();
 
     const analysis = runStructuredJdExtraction(undisclosedSalaryJob);

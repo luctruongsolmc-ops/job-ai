@@ -2,11 +2,12 @@ name: JOBINTEL AI Automated Dual-Schedule Job Sync
 
 on:
   schedule:
-    # Runs every 5 minutes:
-    # - Tier 1: VietnamWorks live API every 5 minutes
+    # Runs reliably on GitHub Actions Free (less throttled than */5) + explicit 3-hour trigger:
+    # - Tier 1: VietnamWorks live API every 5+ minutes
     # - Tier 2: TopCV, YBOX, JobsGO, Upzi via Firecrawl (maxAge=0) every 3 hours (180 min)
     # - Auto-expands storage capacity tier in Supabase PostgreSQL when >= 85% full
-    - cron: '*/5 * * * *'
+    - cron: '*/15 * * * *'
+    - cron: '5 */3 * * *'
   workflow_dispatch:
 
 concurrency:
